@@ -36,6 +36,8 @@ func loadOverride(name string, v any) (bool, error) {
 	return true, nil
 }
 
+// mustOverride applies an override fixture if present, logging and ignoring a
+// missing file but failing fast on a malformed one.
 func mustOverride(name string, v any) {
 	used, err := loadOverride(name, v)
 	if err != nil {
@@ -46,6 +48,7 @@ func mustOverride(name string, v any) {
 	}
 }
 
+// writeFixture persists v as pretty JSON under fixturesDir (used by record mode).
 func writeFixture(name string, b []byte) error {
 	if err := os.MkdirAll(fixturesDir, 0o755); err != nil {
 		return err
