@@ -54,6 +54,53 @@ var _ = Describe("ComponentVersion", Label("database", "ComponentVersion"), func
 				seedCollection = seeder.SeedDbWithNFakeData(10)
 			})
 
+			Context("and fetching versions by component IDs", Label("GetVersionsByComponentIDs"), func() {
+				It("surfaces the stored is_outdated flag instead of always nil", func() {
+					componentIDs := make([]int64, 0, len(seedCollection.ComponentVersionRows))
+
+					seen := map[int64]bool{}
+
+					for _, row := range seedCollection.ComponentVersionRows {
+						if !seen[row.ComponentId.Int64] {
+							seen[row.ComponentId.Int64] = true
+							componentIDs = append(componentIDs, row.ComponentId.Int64)
+						}
+					}
+
+					versionsByComponent, err := db.GetVersionsByComponentIDs(
+						context.Background(), componentIDs, nil,
+					)
+
+					By("throwing no error", func() {
+						Expect(err).To(BeNil())
+					})
+
+					By("returning is_outdated matching the seeded rows", func() {
+						matched := 0
+
+						for _, versions := range versionsByComponent {
+							for _, v := range versions {
+								row, ok := seedCollection.GetComponentVersionById(v.Id)
+								if !ok {
+									continue
+								}
+
+								matched++
+
+								if row.IsOutdated.Valid {
+									Expect(v.IsOutdated).ToNot(BeNil())
+									Expect(*v.IsOutdated).To(Equal(row.IsOutdated.Bool))
+								} else {
+									Expect(v.IsOutdated).To(BeNil())
+								}
+							}
+						}
+
+						Expect(matched).To(BeNumerically(">", 0))
+					})
+				})
+			})
+
 			Context("and using no filter", func() {
 				It("can fetch the items correctly", func() {
 					res, err := db.GetComponentVersions(context.Background(), nil, nil)
@@ -877,7 +924,15 @@ var _ = Describe("Ordering ComponentVersions", func() {
 
 		It("can order by repository", func() {
 			sort.Slice(seedCollection.ComponentVersionRows, func(i, j int) bool {
-				return seedCollection.ComponentVersionRows[i].Repository.String < seedCollection.ComponentVersionRows[j].Repository.String
+				ri := seedCollection.ComponentVersionRows[i].Repository.String
+				rj := seedCollection.ComponentVersionRows[j].Repository.String
+
+				if ri != rj {
+					return ri < rj
+				}
+				// repository is non-unique, so the query appends the primary
+				// key (id ASC) as a stable tiebreak; mirror that here.
+				return seedCollection.ComponentVersionRows[i].Id.Int64 < seedCollection.ComponentVersionRows[j].Id.Int64
 			})
 
 			order := []entity.Order{
@@ -919,7 +974,15 @@ var _ = Describe("Ordering ComponentVersions", func() {
 
 		It("can order by repository", func() {
 			sort.Slice(seedCollection.ComponentVersionRows, func(i, j int) bool {
-				return seedCollection.ComponentVersionRows[i].Repository.String > seedCollection.ComponentVersionRows[j].Repository.String
+				ri := seedCollection.ComponentVersionRows[i].Repository.String
+				rj := seedCollection.ComponentVersionRows[j].Repository.String
+
+				if ri != rj {
+					return ri > rj
+				}
+				// repository is non-unique, so the query appends the primary
+				// key (id ASC) as a stable tiebreak; mirror that here.
+				return seedCollection.ComponentVersionRows[i].Id.Int64 < seedCollection.ComponentVersionRows[j].Id.Int64
 			})
 
 			order := []entity.Order{

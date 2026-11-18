@@ -417,14 +417,59 @@ func HighestSemverTag(tags []models.Tag) string {
 	return highestName
 }
 
+// OutdatedFromSemver reports whether current is behind latest when both parse as
+// semantic versions. It returns nil when the comparison is not meaningful: when
+// either side is empty or does not parse as a semantic version (e.g. the running
+// digest carries no semver tag, or the registry publishes none). This mirrors the
+// backend's entity.IsVersionOutdated so the scanner only ever sends a definitive
+// verdict and leaves everything else for the backend to decide.
+func OutdatedFromSemver(current, latest string) *bool {
+	if current == "" || latest == "" {
+		return nil
+	}
+
+	currentVersion, err := semver.NewVersion(current)
+	if err != nil {
+		return nil
+	}
+
+	latestVersion, err := semver.NewVersion(latest)
+	if err != nil {
+		return nil
+	}
+
+	outdated := latestVersion.GreaterThan(currentVersion)
+	return &outdated
+}
+
+// OutdatedForDigest reports whether the running image identified by runningDigest
+// is behind the repository's highest semantic version. It resolves the running
+// digest to the highest semver tag its own manifest carries in the registry
+// listing — so a workload pinned to a floating tag (e.g. "latest") is still
+// compared by the semver its digest actually maps to — and compares that against
+// latestVersion. It returns nil when the digest is absent from the listing (e.g.
+// an untagged multi-arch child, a foreign registry, or a GC'd digest) or when the
+// comparison is not meaningful (see OutdatedFromSemver).
+func OutdatedForDigest(manifests []models.Manifest, runningDigest string, latestVersion string) *bool {
+	for i := range manifests {
+		if manifests[i].Digest == runningDigest {
+			return OutdatedFromSemver(HighestSemverTag(manifests[i].Tags), latestVersion)
+		}
+	}
+	return nil
+}
+
 // UpdateComponentVersionLatestVersion records the highest semantic-version tag
 // currently available in the registry for a ComponentVersion. endOfLife is
 // passed through because ComponentVersionInput.endOfLife has no omitempty and
-// would otherwise reset the stored flag to false.
+// would otherwise reset the stored flag to false. isOutdated is sent only when
+// the scanner could determine a definitive verdict (non-nil); a nil value is
+// omitted from the mutation so the backend keeps its own derivation.
 func (p *Processor) UpdateComponentVersionLatestVersion(
 	ctx context.Context,
 	componentVersionId string,
 	latestVersion string,
+	isOutdated *bool,
 	endOfLife bool,
 ) error {
 	_, err := client.UpdateComponentVersion(
@@ -433,6 +478,7 @@ func (p *Processor) UpdateComponentVersionLatestVersion(
 		componentVersionId,
 		&client.ComponentVersionInput{
 			LatestVersion: &latestVersion,
+			IsOutdated:    isOutdated,
 			EndOfLife:     endOfLife,
 		},
 	)

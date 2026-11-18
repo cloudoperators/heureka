@@ -66,9 +66,13 @@ func (cv *componentVersionHandler) CreateComponentVersion(
 
 	componentVersion.UpdatedBy = componentVersion.CreatedBy
 
-	// Derive and persist is_outdated from the running tag vs the latest registry
-	// version. At create both are whatever the caller supplied.
-	componentVersion.IsOutdated = entity.IsVersionOutdated(componentVersion.Tag, componentVersion.LatestVersion)
+	// Persist is_outdated. A caller that already computed a definitive verdict
+	// (the keppel scanner, which resolves a floating running tag to the semver tag
+	// its digest carries) supplies it directly; otherwise derive it from the
+	// running tag vs the latest registry version.
+	if componentVersion.IsOutdated == nil {
+		componentVersion.IsOutdated = entity.IsVersionOutdated(componentVersion.Tag, componentVersion.LatestVersion)
+	}
 
 	newComponent, err := cv.DB().CreateComponentVersion(componentVersion)
 	if err != nil {
@@ -115,6 +119,8 @@ func (cv *componentVersionHandler) UpdateComponentVersion(
 
 	effectiveLatest := componentVersion.LatestVersion
 
+	var storedOutdated *bool
+
 	if len(existing.Elements) == 1 {
 		stored := existing.Elements[0].ComponentVersion
 		if effectiveTag == "" {
@@ -124,9 +130,24 @@ func (cv *componentVersionHandler) UpdateComponentVersion(
 		if effectiveLatest == nil {
 			effectiveLatest = stored.LatestVersion
 		}
+
+		storedOutdated = stored.IsOutdated
 	}
 
-	componentVersion.IsOutdated = entity.IsVersionOutdated(effectiveTag, effectiveLatest)
+	// Precedence for is_outdated:
+	//  1. a verdict supplied by the caller (the keppel scanner resolves a floating
+	//     running tag to the semver its digest carries) is authoritative;
+	//  2. otherwise derive it from the merged running tag vs latest version;
+	//  3. if that is not comparable (e.g. a sparse k8s-assets run that only
+	//     re-asserts a "latest" tag), keep the stored verdict rather than
+	//     resetting it to nil.
+	if componentVersion.IsOutdated == nil {
+		if derived := entity.IsVersionOutdated(effectiveTag, effectiveLatest); derived != nil {
+			componentVersion.IsOutdated = derived
+		} else {
+			componentVersion.IsOutdated = storedOutdated
+		}
+	}
 
 	err = cv.DB().UpdateComponentVersion(componentVersion)
 	if err != nil {

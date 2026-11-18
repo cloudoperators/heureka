@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/cloudoperators/heureka/scanners/keppel/client"
+	"github.com/cloudoperators/heureka/scanners/keppel/models"
 	"github.com/cloudoperators/heureka/scanners/keppel/processor"
 	"github.com/cloudoperators/heureka/scanners/keppel/scanner"
 	"github.com/kelseyhightower/envconfig"
@@ -181,19 +182,33 @@ func processComponent(
 			"component": comp.Ccrn,
 		}).Debug("Skipping latest-version update: component belongs to a different registry")
 	} else {
-		tags, err := keppelScanner.ListTags(imageInfo.Account, imageInfo.FullRepository())
+		manifests, err := keppelScanner.ListManifests(imageInfo.Account, imageInfo.FullRepository())
 		if err != nil {
 			log.WithFields(log.Fields{
 				"account":    imageInfo.Account,
 				"repository": imageInfo.FullRepository(),
-			}).WithError(err).Warn("Could not list tags; skipping latest-version update for component")
+			}).WithError(err).Warn("Could not list manifests; skipping latest-version update for component")
 		} else {
-			latestVersion := processor.HighestSemverTag(tags)
+			// Flatten every tag for the repo-wide highest semver tag (the display
+			// "latest version").
+			var allTags []models.Tag
+			for _, m := range manifests {
+				allTags = append(allTags, m.Tags...)
+			}
+
+			latestVersion := processor.HighestSemverTag(allTags)
 			for _, cv := range comp.ComponentVersions.Edges {
+				// Resolve the running digest to its own highest semver tag and
+				// compare that against the repo's highest. isOutdated is nil (and
+				// thus omitted) unless both sides are semver, so a workload pinned
+				// to "latest" is flagged only when its digest actually carries a
+				// semver tag and a newer one exists.
+				isOutdated := processor.OutdatedForDigest(manifests, cv.Node.Version, latestVersion)
 				if err := keppelProcessor.UpdateComponentVersionLatestVersion(
 					ctx,
 					cv.Node.Id,
 					latestVersion,
+					isOutdated,
 					cv.Node.EndOfLife,
 				); err != nil {
 					log.WithError(err).Error("Could not update ComponentVersion latest version")

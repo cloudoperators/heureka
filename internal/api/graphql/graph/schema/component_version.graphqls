@@ -26,6 +26,7 @@ input ComponentVersionInput {
   organization: String @constraint(maxLength: 255)
   endOfLife: Boolean
   latestVersion: String @constraint(maxLength: 255)
+  isOutdated: Boolean
 }
 
 type ComponentVersionConnection implements Connection {

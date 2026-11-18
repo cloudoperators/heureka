@@ -445,6 +445,7 @@ type ComponentVersionInput struct {
 	Organization  string `json:"organization"`
 	EndOfLife     bool   `json:"endOfLife"`
 	LatestVersion string `json:"latestVersion"`
+	IsOutdated    *bool  `json:"isOutdated,omitempty"`
 }
 
 // GetVersion returns ComponentVersionInput.Version, and is useful for accessing the field via an interface.
@@ -467,6 +468,9 @@ func (v *ComponentVersionInput) GetEndOfLife() bool { return v.EndOfLife }
 
 // GetLatestVersion returns ComponentVersionInput.LatestVersion, and is useful for accessing the field via an interface.
 func (v *ComponentVersionInput) GetLatestVersion() string { return v.LatestVersion }
+
+// GetIsOutdated returns ComponentVersionInput.IsOutdated, and is useful for accessing the field via an interface.
+func (v *ComponentVersionInput) GetIsOutdated() *bool { return v.IsOutdated }
 
 // CreateComponentInstanceResponse is returned by CreateComponentInstance on success.
 type CreateComponentInstanceResponse struct {

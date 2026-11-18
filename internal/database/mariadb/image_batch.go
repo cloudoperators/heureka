@@ -43,6 +43,7 @@ func (s *SqlDatabase) GetVersionsByComponentIDs(ctx context.Context, componentID
 		"CV.componentversion_updated_by",
 		"CV.componentversion_end_of_life",
 		"CV.componentversion_latest_version",
+		"CV.componentversion_is_outdated",
 	).
 		From("ComponentVersion CV").
 		Where(sq.Eq{"CV.componentversion_component_id": componentIDs}).
@@ -110,6 +111,7 @@ func (s *SqlDatabase) GetVersionsByComponentIDs(ctx context.Context, componentID
 			&row.UpdatedBy,
 			&row.EndOfLife,
 			&row.LatestVersion,
+			&row.IsOutdated,
 		); err != nil {
 			l.WithError(err).Error("Error scanning GetVersionsByComponentIDs row")
 			return nil, fmt.Errorf("GetVersionsByComponentIDs: error scanning row: %w", err)
@@ -235,6 +237,7 @@ type componentVersionWithComponentRow struct {
 	UpdatedBy     sql.NullInt64  `db:"componentversion_updated_by"`
 	EndOfLife     sql.NullBool   `db:"componentversion_end_of_life"`
 	LatestVersion sql.NullString `db:"componentversion_latest_version"`
+	IsOutdated    sql.NullBool   `db:"componentversion_is_outdated"`
 }
 
 func (r *componentVersionWithComponentRow) asComponentVersion() entity.ComponentVersion {
@@ -248,6 +251,11 @@ func (r *componentVersionWithComponentRow) asComponentVersion() entity.Component
 	if r.LatestVersion.Valid {
 		v := r.LatestVersion.String
 		latestVersion = &v
+	}
+
+	var isOutdated *bool
+	if r.IsOutdated.Valid {
+		isOutdated = &r.IsOutdated.Bool
 	}
 
 	return entity.ComponentVersion{
@@ -266,6 +274,7 @@ func (r *componentVersionWithComponentRow) asComponentVersion() entity.Component
 		Organization:  GetStringValue(r.Organization),
 		EndOfLife:     eol,
 		LatestVersion: latestVersion,
+		IsOutdated:    isOutdated,
 	}
 }
 

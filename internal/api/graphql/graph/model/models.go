@@ -743,6 +743,7 @@ func NewComponentVersionEntity(componentVersion *ComponentVersionInput) entity.C
 		Tag:           lo.FromPtr(componentVersion.Tag),
 		EndOfLife:     componentVersion.EndOfLife,
 		LatestVersion: componentVersion.LatestVersion,
+		IsOutdated:    componentVersion.IsOutdated,
 	}
 }
 
