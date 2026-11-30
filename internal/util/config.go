@@ -73,6 +73,13 @@ type Config struct {
 	AIProvider      string  `envconfig:"AI_PROVIDER" default:"anthropic" json:"-"`
 	AIHttpRateLimit float64 `envconfig:"AI_HTTP_RATE_LIMIT" default:"5.0" json:"-"`
 	AIHttpRateBurst int     `envconfig:"AI_HTTP_RATE_BURST" default:"5"   json:"-"`
+
+	// SlaMetrics controls the background collector that exposes the
+	// heureka_issue_match_sla_count gauge (open vulnerabilities per support group
+	// and severity, bucketed by SLA state) on the /metrics endpoint.
+	SlaMetricsEnable        bool `envconfig:"SLA_METRICS_ENABLE"         default:"false" json:"slaMetricsEnable"`
+	SlaMetricsPeriodMinutes int  `envconfig:"SLA_METRICS_PERIOD_MINUTES" default:"15"    json:"-"`
+	SlaMetricsDueSoonDays   int  `envconfig:"SLA_METRICS_DUE_SOON_DAYS"  default:"14"    json:"slaMetricsDueSoonDays"`
 }
 
 func (c *Config) ConfigToConsole() {

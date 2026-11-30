@@ -64,6 +64,14 @@ spec:
                   key: mariadb-root-password
             - name: DB_ADDRESS
               value: "heureka-mariadb.heureka.svc.cluster.local"
+            {{- if .Values.slaMetrics.enabled }}
+            - name: SLA_METRICS_ENABLE
+              value: "true"
+            - name: SLA_METRICS_PERIOD_MINUTES
+              value: "{{ .Values.slaMetrics.periodMinutes | default 15 }}"
+            - name: SLA_METRICS_DUE_SOON_DAYS
+              value: "{{ .Values.slaMetrics.dueSoonDays | default 14 }}"
+            {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}

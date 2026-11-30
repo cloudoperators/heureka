@@ -19,6 +19,7 @@ import (
 	graphqlapi "github.com/cloudoperators/heureka/internal/api/graphql"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/database/mariadb"
+	"github.com/cloudoperators/heureka/internal/metrics"
 	"github.com/cloudoperators/heureka/internal/util"
 	util2 "github.com/cloudoperators/heureka/pkg/util"
 	"github.com/onuryilmaz/ginprom"
@@ -53,6 +54,9 @@ type Server struct {
 	sigs chan os.Signal
 
 	mve *mariadb.MvEngine
+
+	db           *mariadb.SqlDatabase
+	slaCollector *metrics.SlaMetricsCollector
 }
 
 func NewServer(cfg util.Config) *Server {
@@ -101,6 +105,7 @@ func NewServer(cfg util.Config) *Server {
 		wg:           &wg,
 		sigs:         make(chan os.Signal, 1),
 		mve:          mve,
+		db:           db,
 	}
 
 	// kill (no param) default send syscanll.SIGTERM
@@ -132,6 +137,11 @@ func NewServer(cfg util.Config) *Server {
 
 	s.initLogging()
 	s.createEndpoints()
+
+	if cfg.SlaMetricsEnable {
+		s.slaCollector = metrics.NewSlaMetricsCollector(s.db, cfg)
+		s.slaCollector.Start()
+	}
 
 	return &s
 }
@@ -225,6 +235,10 @@ func (s *Server) BlockingStop() {
 	defer cancel()
 
 	s.mve.Stop()
+
+	if s.slaCollector != nil {
+		s.slaCollector.Stop()
+	}
 
 	if err := s.nonBlockingSrv.Shutdown(ctx); err != nil {
 		log.Fatal("Server forced to shutdown: ", err)
