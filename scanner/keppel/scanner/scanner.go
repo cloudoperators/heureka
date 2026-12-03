@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,17 +34,19 @@ type ImageInfo struct {
 }
 
 type Scanner struct {
-	KeppelBaseUrl    string
-	IdentityEndpoint string
-	Username         string
-	UserDomain       string
-	Password         string
-	AuthToken        string
-	Domain           string
-	Project          string
-	HTTPClient       *http.Client
-	RateLimiter      *rate.Limiter
-	TrivyRateLimiter *rate.Limiter
+	KeppelBaseUrl      string
+	KeppelFQDN         string
+	KeppelFQDNAliases  []string
+	IdentityEndpoint   string
+	Username           string
+	UserDomain         string
+	Password           string
+	AuthToken          string
+	Domain             string
+	Project            string
+	HTTPClient         *http.Client
+	RateLimiter        *rate.Limiter
+	TrivyRateLimiter   *rate.Limiter
 }
 
 func (i ImageInfo) FullRepository() string {
@@ -52,6 +55,14 @@ func (i ImageInfo) FullRepository() string {
 	} else {
 		return i.Repository
 	}
+}
+
+// OwnsRegistry reports whether registry (the hostname part of a CCRN) belongs
+// to this scanner instance, either as the primary FQDN or one of the configured
+// aliases. It must return true before querying tags or manifests to avoid
+// writing data from this registry onto components that belong to a different one.
+func (s *Scanner) OwnsRegistry(registry string) bool {
+	return registry == s.KeppelFQDN || slices.Contains(s.KeppelFQDNAliases, registry)
 }
 
 func NewScanner(cfg Config) *Scanner {
@@ -65,16 +76,18 @@ func NewScanner(cfg Config) *Scanner {
 	trivyRl := rate.NewLimiter(rate.Limit(cfg.TrivyRateLimit), cfg.TrivyRateBurst)
 
 	return &Scanner{
-		KeppelBaseUrl:    cfg.KeppelBaseUrl(),
-		Username:         cfg.KeppelUsername,
-		Password:         cfg.KeppelPassword,
-		Domain:           cfg.Domain,
-		UserDomain:       cfg.KeppelUserDomain,
-		Project:          cfg.Project,
-		IdentityEndpoint: cfg.IdentityEndpoint,
-		HTTPClient:       &http.Client{Transport: rt},
-		RateLimiter:      rl,
-		TrivyRateLimiter: trivyRl,
+		KeppelBaseUrl:     cfg.KeppelBaseUrl(),
+		KeppelFQDN:        cfg.KeppelFQDN,
+		KeppelFQDNAliases: cfg.KeppelFQDNAliases,
+		Username:          cfg.KeppelUsername,
+		Password:          cfg.KeppelPassword,
+		Domain:            cfg.Domain,
+		UserDomain:        cfg.KeppelUserDomain,
+		Project:           cfg.Project,
+		IdentityEndpoint:  cfg.IdentityEndpoint,
+		HTTPClient:        &http.Client{Transport: rt},
+		RateLimiter:       rl,
+		TrivyRateLimiter:  trivyRl,
 	}
 }
 
@@ -171,6 +184,69 @@ func (s *Scanner) ListRepositories(account string) ([]models.Repository, error) 
 	}
 
 	return repositoryResponse.Repositories, nil
+}
+
+// ListManifests returns all manifests of a repository by paging through the
+// Keppel manifest listing endpoint, preserving each manifest's digest and its
+// nested tags so callers can resolve a digest to the tags it carries.
+func (s *Scanner) ListManifests(account string, repository string) ([]models.Manifest, error) {
+	var allManifests []models.Manifest
+	marker := ""
+
+	for {
+		url := fmt.Sprintf(
+			"%s/keppel/v1/accounts/%s/repositories/%s/_manifests",
+			s.KeppelBaseUrl,
+			account,
+			repository,
+		)
+		if marker != "" {
+			url = fmt.Sprintf("%s?marker=%s", url, marker)
+		}
+
+		body, _, err := s.sendRequest(url, s.AuthToken)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"url": url,
+			}).WithError(err).Error("Error during request in ListManifests")
+			return nil, err
+		}
+
+		var manifestResponse models.ManifestResponse
+		if err = json.Unmarshal(body, &manifestResponse); err != nil {
+			log.WithFields(log.Fields{
+				"url":  url,
+				"body": string(body),
+			}).WithError(err).Error("Error during unmarshal in ListManifests")
+			return nil, err
+		}
+
+		allManifests = append(allManifests, manifestResponse.Manifests...)
+
+		if !manifestResponse.Truncated || len(manifestResponse.Manifests) == 0 {
+			break
+		}
+		marker = manifestResponse.Manifests[len(manifestResponse.Manifests)-1].Digest
+	}
+
+	return allManifests, nil
+}
+
+// ListTags returns the tags of every manifest in the repository, flattened into
+// a single slice. It is a thin wrapper around ListManifests for callers that do
+// not need the per-manifest digest association.
+func (s *Scanner) ListTags(account string, repository string) ([]models.Tag, error) {
+	manifests, err := s.ListManifests(account, repository)
+	if err != nil {
+		return nil, err
+	}
+
+	var allTags []models.Tag
+	for _, m := range manifests {
+		allTags = append(allTags, m.Tags...)
+	}
+
+	return allTags, nil
 }
 
 // GetManifest returns a single manifest including child manifests from the image registry

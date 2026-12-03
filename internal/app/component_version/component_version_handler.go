@@ -66,6 +66,14 @@ func (cv *componentVersionHandler) CreateComponentVersion(
 
 	componentVersion.UpdatedBy = componentVersion.CreatedBy
 
+	// Persist is_outdated. A caller that already computed a definitive verdict
+	// (the keppel scanner, which resolves a floating running tag to the semver tag
+	// its digest carries) supplies it directly; otherwise derive it from the
+	// running tag vs the latest registry version.
+	if componentVersion.IsOutdated == nil {
+		componentVersion.IsOutdated = entity.IsVersionOutdated(componentVersion.Tag, componentVersion.LatestVersion)
+	}
+
 	newComponent, err := cv.DB().CreateComponentVersion(componentVersion)
 	if err != nil {
 		duplicateEntryError := &database.DuplicateEntryDatabaseError{}
@@ -92,6 +100,53 @@ func (cv *componentVersionHandler) UpdateComponentVersion(
 	componentVersion.UpdatedBy, err = common.GetCurrentUserId(ctx, cv.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "ComponentVersion", "", err)
+	}
+
+	// Recompute is_outdated from the MERGED state: a scanner update is sparse
+	// (k8s-assets sets tag, keppel sets latestVersion in separate runs), so load
+	// the stored row and fall back to its values for whichever field this update
+	// omits before deriving the flag.
+	existing, err := cv.ListComponentVersions(
+		ctx,
+		&entity.ComponentVersionFilter{Id: []*int64{&componentVersion.Id}},
+		entity.NewListOptions(),
+	)
+	if err != nil {
+		return nil, appErrors.InternalError(string(op), "ComponentVersion", "", err)
+	}
+
+	effectiveTag := componentVersion.Tag
+
+	effectiveLatest := componentVersion.LatestVersion
+
+	var storedOutdated *bool
+
+	if len(existing.Elements) == 1 {
+		stored := existing.Elements[0].ComponentVersion
+		if effectiveTag == "" {
+			effectiveTag = stored.Tag
+		}
+
+		if effectiveLatest == nil {
+			effectiveLatest = stored.LatestVersion
+		}
+
+		storedOutdated = stored.IsOutdated
+	}
+
+	// Precedence for is_outdated:
+	//  1. a verdict supplied by the caller (the keppel scanner resolves a floating
+	//     running tag to the semver its digest carries) is authoritative;
+	//  2. otherwise derive it from the merged running tag vs latest version;
+	//  3. if that is not comparable (e.g. a sparse k8s-assets run that only
+	//     re-asserts a "latest" tag), keep the stored verdict rather than
+	//     resetting it to nil.
+	if componentVersion.IsOutdated == nil {
+		if derived := entity.IsVersionOutdated(effectiveTag, effectiveLatest); derived != nil {
+			componentVersion.IsOutdated = derived
+		} else {
+			componentVersion.IsOutdated = storedOutdated
+		}
 	}
 
 	err = cv.DB().UpdateComponentVersion(componentVersion)
