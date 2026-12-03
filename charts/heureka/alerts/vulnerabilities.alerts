@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 SAP SE or an SAP affiliate company and Greenhouse contributors
+# SPDX-License-Identifier: Apache-2.0
+
+groups:
+- name: vulnerabilities.alerts
+  rules:
+  - alert: HeurekaVulnerabilitySLABreached
+    expr: sum by (support_group, vuln_severity) (heureka_issue_match_sla_count{sla_state="overdue"}) > 0
+    for: 1h
+    labels:
+      context: vulnerability_sla
+      dashboard: heureka
+      service: heureka
+      severity: warning
+      tier: os
+    annotations:
+      summary: 'Vulnerabilities past SLA for {{ $labels.support_group }} ({{ $labels.vuln_severity }})'
+      description: '{{ $value }} {{ $labels.vuln_severity }} vulnerabilities owned by support group {{ $labels.support_group }} are past their SLA remediation deadline.'
+  - alert: HeurekaVulnerabilitySLADueSoon
+    expr: sum by (support_group, vuln_severity) (heureka_issue_match_sla_count{sla_state="due_soon"}) > 0
+    for: 1h
+    labels:
+      context: vulnerability_sla
+      dashboard: heureka
+      service: heureka
+      severity: info
+      tier: os
+    annotations:
+      summary: 'Vulnerabilities approaching SLA for {{ $labels.support_group }} ({{ $labels.vuln_severity }})'
+      description: '{{ $value }} {{ $labels.vuln_severity }} vulnerabilities owned by support group {{ $labels.support_group }} will breach their SLA remediation deadline soon.'
