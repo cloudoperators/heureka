@@ -73,6 +73,9 @@ type Config struct {
 	AIProvider      string  `envconfig:"AI_PROVIDER" default:"anthropic" json:"-"`
 	AIHttpRateLimit float64 `envconfig:"AI_HTTP_RATE_LIMIT" default:"5.0" json:"-"`
 	AIHttpRateBurst int     `envconfig:"AI_HTTP_RATE_BURST" default:"5"   json:"-"`
+
+	AuditRabbitmqEnable    bool   `envconfig:"AUDIT_RABBITMQ_ENABLE"     default: "false" "json:"-"`
+	AuditRabbitmqQueueName string `envconfig:"AUDIT_RABBITMQ_QUEUE_NAME" default: ""      "json:"-"`
 }
 
 func (c *Config) ConfigToConsole() {

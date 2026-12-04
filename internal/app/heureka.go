@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -33,6 +34,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/entity"
 	"github.com/cloudoperators/heureka/internal/openfga"
 	"github.com/cloudoperators/heureka/internal/util"
+	"github.com/sapcc/go-bits/audittools"
 )
 
 type HeurekaApp struct {
@@ -66,6 +68,8 @@ type HeurekaApp struct {
 	profiler *profiler.Profiler
 
 	mve *mariadb.MvEngine
+
+	auditor audittools.Auditor
 }
 
 func NewHeurekaApp(
@@ -80,6 +84,11 @@ func NewHeurekaApp(
 
 	authz := openfga.NewAuthorizationHandler(&cfg, enableLogs)
 
+	auditor, err := InitAuditTrail(ctx, cfg)
+	if err != nil {
+		panic(fmt.Errorf("HeurekaApp startup aborted due to errors in Audit initialization: %w", err))
+	}
+
 	profiler := profiler.NewProfiler(cfg.CpuProfilerFilePath)
 	profiler.Start()
 
@@ -90,6 +99,7 @@ func NewHeurekaApp(
 		EventReg: er,
 		Cache:    cache,
 		Authz:    authz,
+		Auditor:  auditor,
 	}
 
 	rh := issue_repository.NewIssueRepositoryHandler(handlerContext)
@@ -133,6 +143,7 @@ func NewHeurekaApp(
 		wg:                       wg,
 		profiler:                 profiler,
 		mve:                      mve,
+		auditor:                  auditor,
 	}
 
 	heureka.SubscribeHandlers()
@@ -364,4 +375,8 @@ func (h HeurekaApp) GetCache() cache.Cache {
 
 func (h HeurekaApp) WaitPostMigrations() {
 	h.mve.WaitForFirstRun()
+}
+
+func (h HeurekaApp) GetAuditorForTest() *audittools.MockAuditor {
+	return h.auditor.(*audittools.MockAuditor)
 }
