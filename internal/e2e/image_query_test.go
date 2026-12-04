@@ -434,7 +434,6 @@ func newImageTest() *imageTest {
 	seeder, err := test.NewDatabaseSeeder(cfg)
 	Expect(err).To(BeNil(), "Database Seeder Setup should work")
 
-	cfg.AuthzOpenFgaApiUrl = ""
 	server := e2e_common.NewRunningServer(cfg)
 
 	return &imageTest{
