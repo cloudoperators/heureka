@@ -75,6 +75,9 @@ type Config struct {
 	AIHttpRateLimit float64 `envconfig:"AI_HTTP_RATE_LIMIT" default:"5.0" json:"-"`
 	AIHttpRateBurst int     `envconfig:"AI_HTTP_RATE_BURST" default:"5"   json:"-"`
 
+	AuditRabbitmqEnable    bool   `envconfig:"AUDIT_RABBITMQ_ENABLE"     default: "false" "json:"-"`
+	AuditRabbitmqQueueName string `envconfig:"AUDIT_RABBITMQ_QUEUE_NAME" default: ""      "json:"-"`
+
 	// SlaMetrics controls the background collector that exposes the
 	// heureka_issue_match_sla_count gauge (open vulnerabilities per support group
 	// and severity, bucketed by SLA state) on the /metrics endpoint.
@@ -106,7 +109,7 @@ func (c *Config) ConfigToConsole() {
 	table := tablewriter.NewWriter(os.Stdout)
 	table.Header([]string{"Variable", "Value"})
 	table.Configure(func(config *tablewriter.Config) {
-		config.Row.Alignment.PerColumn = []tw.Align{tw.AlignLeft, tw.AlignLeft}
+		config.Row.Formatting.Alignment = tw.AlignLeft
 	})
 	_ = table.Bulk(data)
 	_ = table.Render()

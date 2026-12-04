@@ -16,6 +16,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
+	"github.com/sapcc/go-bits/audittools"
 	"github.com/sirupsen/logrus"
 )
 
@@ -60,6 +61,7 @@ type BaseHandler[R entity.HasCursor, F entity.Filter] struct {
 	cache         cache.Cache
 	logger        *logrus.Logger
 	cfg           BaseConfig[R, F]
+	auditor       audittools.Auditor
 }
 
 func NewBaseHandler[R entity.HasCursor, F entity.Filter](hc HandlerContext, cfg BaseConfig[R, F]) BaseHandler[R, F] {
@@ -81,6 +83,7 @@ func NewBaseHandler[R entity.HasCursor, F entity.Filter](hc HandlerContext, cfg 
 		cache:         hc.Cache,
 		logger:        logrus.StandardLogger(),
 		cfg:           cfg,
+		auditor:       hc.Auditor,
 	}
 }
 
