@@ -15,10 +15,10 @@ const (
 type User struct {
 	Metadata
 	Id           int64    `json:"id"`
-	Name         string   `json:"name"`
-	UniqueUserID string   `json:"uniqueUserId"`
-	Type         UserType `json:"type"`
-	Email        string   `json:"email"`
+	Name         string   `json:"name,omitempty"`
+	UniqueUserID string   `json:"uniqueUserId,omitempty"`
+	Type         UserType `json:"type,omitempty"`
+	Email        string   `json:"email,omitempty"`
 }
 
 func (u *User) GetId() int64 {

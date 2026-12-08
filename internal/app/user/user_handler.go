@@ -12,6 +12,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
+	"github.com/sapcc/go-api-declarations/cadf"
 )
 
 type userHandler struct {
@@ -38,6 +39,7 @@ func NewUserHandler(handlerContext common.HandlerContext) UserHandler {
 			},
 			DeleteFn:      handlerContext.DB.DeleteUser,
 			DeleteEventFn: func(id int64) any { return &DeleteUserEvent{UserID: id} },
+			Auditor:       handlerContext.Auditor,
 		}),
 	}
 }
@@ -80,6 +82,10 @@ func (u *userHandler) CreateUser(ctx context.Context, user *entity.User) (*entit
 		return nil, appErrors.InternalError(string(op), "User", "", err)
 	}
 
+	if err = u.PushAuditEvent(ctx, cadf.CreateAction, user.CreatedBy, "user", newUser); err != nil {
+		return nil, appErrors.InternalError(string(op), "User", "", err)
+	}
+
 	u.PushEvent(&CreateUserEvent{User: newUser})
 
 	return newUser, nil
@@ -114,13 +120,50 @@ func (u *userHandler) UpdateUser(ctx context.Context, user *entity.User) (*entit
 			fmt.Sprintf("unexpected result count: %d", len(result.Elements)))
 	}
 
+	if err = u.PushAuditEvent(ctx, cadf.UpdateAction, user.UpdatedBy, "user", user); err != nil {
+		return nil, appErrors.InternalError(string(op), "User", "", err)
+	}
+
 	u.PushEvent(&UpdateUserEvent{User: user})
 
 	return result.Elements[0].User, nil
 }
 
 func (u *userHandler) DeleteUser(ctx context.Context, id int64) error {
-	return u.Delete(ctx, id)
+	op := appErrors.CallerOp()
+	idStr := strconv.FormatInt(id, 10)
+
+	issuer, err := common.GetCurrentUserId(ctx, u.DB())
+	if err != nil {
+		return appErrors.InternalError(string(op), "User", "", err)
+	}
+
+	result, err := u.ListUsers(
+		ctx,
+		&entity.UserFilter{Id: []*int64{&id}},
+		entity.NewListOptions(),
+	)
+	if err != nil {
+		return appErrors.InternalError(string(op), "User", idStr, err)
+	}
+
+	if len(result.Elements) != 1 {
+		return appErrors.E(op, "User", idStr, appErrors.Internal,
+			fmt.Sprintf("unexpected result count: %d", len(result.Elements)),
+		)
+	}
+
+	user := result.Elements[0].User
+
+	if err := u.Delete(ctx, id); err != nil {
+		return err
+	}
+
+	if err := u.PushAuditEvent(ctx, cadf.DeleteAction, issuer, "user", user); err != nil {
+		return appErrors.InternalError(string(op), "User", idStr, err)
+	}
+
+	return nil
 }
 
 func (u *userHandler) ListUserNames(

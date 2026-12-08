@@ -4,19 +4,12 @@
 package e2e_common
 
 import (
-	"context"
-	"fmt"
-	"os"
-
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/entity"
 	"github.com/cloudoperators/heureka/internal/util"
-	util2 "github.com/cloudoperators/heureka/pkg/util"
 
-	"github.com/machinebox/graphql"
 	. "github.com/onsi/gomega"
 	"github.com/samber/lo"
-	"github.com/sirupsen/logrus"
 )
 
 var (
@@ -94,104 +87,77 @@ type User struct {
 }
 
 func QueryCreateUser(port string, user User) *model.User {
-	client := graphql.NewClient(fmt.Sprintf("http://localhost:%s/query", port))
-
-	// @todo may need to make this more fault proof?! What if the test is executed from the root
-	// dir? does it still work?
-	b, err := os.ReadFile("../api/graphql/graph/queryCollection/user/create.graphql")
-	Expect(err).To(BeNil())
-
-	str := string(b)
-	req := graphql.NewRequest(str)
-
-	req.Var("input", map[string]string{
-		"uniqueUserId": user.UniqueUserID,
-		"type":         entity.GetUserTypeString(user.Type),
-		"name":         user.Name,
-		"email":        user.Email,
-	})
-
-	req.Header.Set("Cache-Control", "no-cache")
-
-	ctx := context.Background()
-
-	var respData struct {
+	respData, err := ExecuteGqlQueryFromFileWithHeaders[struct {
 		User model.User `json:"createUser"`
-	}
+	}](
+		port,
+		"../api/graphql/graph/queryCollection/user/create.graphql",
+		map[string]any{
+			"input": map[string]string{
+				"uniqueUserId": user.UniqueUserID,
+				"type":         entity.GetUserTypeString(user.Type),
+				"name":         user.Name,
+				"email":        user.Email,
+			},
+		},
+		nil,
+	)
 
-	if err := util2.RequestWithBackoff(
-		func() error { return client.Run(ctx, req, &respData) },
-	); err != nil {
-		logrus.WithError(err).WithField("request", req).Fatalln("Error while unmarshaling")
-	}
+	Expect(err).ToNot(HaveOccurred())
 
 	return &respData.User
 }
 
 func QueryUpdateUser(port string, user User, uid string) *model.User {
-	// create a queryCollection (safe to share across requests)
-	client := graphql.NewClient(fmt.Sprintf("http://localhost:%s/query", port))
-
-	// @todo may need to make this more fault proof?! What if the test is executed from the root
-	// dir? does it still work?
-	b, err := os.ReadFile("../api/graphql/graph/queryCollection/user/update.graphql")
-	Expect(err).To(BeNil())
-
-	str := string(b)
-	req := graphql.NewRequest(str)
-
-	req.Var("id", uid)
-	req.Var("input", map[string]string{
-		"name": user.Name,
-		"type": entity.GetUserTypeString(user.Type),
-	})
-
-	req.Header.Set("Cache-Control", "no-cache")
-
-	ctx := context.Background()
-
-	var respData struct {
+	respData, err := ExecuteGqlQueryFromFileWithHeaders[struct {
 		User model.User `json:"updateUser"`
-	}
+	}](
+		port,
+		"../api/graphql/graph/queryCollection/user/update.graphql",
+		map[string]any{
+			"id": uid,
+			"input": map[string]string{
+				"name": user.Name,
+				"type": entity.GetUserTypeString(user.Type),
+			},
+		},
+		nil,
+	)
 
-	if err := util2.RequestWithBackoff(
-		func() error { return client.Run(ctx, req, &respData) },
-	); err != nil {
-		logrus.WithError(err).WithField("request", req).Fatalln("Error while unmarshaling")
-	}
+	Expect(err).ToNot(HaveOccurred())
 
 	return &respData.User
 }
 
 func QueryGetUser(port string, uniqueUserId string) *model.UserConnection {
-	// create a queryCollection (safe to share across requests)
-	client := graphql.NewClient(fmt.Sprintf("http://localhost:%s/query", port))
-
-	// @todo may need to make this more fault proof?! What if the test is executed from the root
-	// dir? does it still work?
-	b, err := os.ReadFile("../api/graphql/graph/queryCollection/user/listUsers.graphql")
-	Expect(err).To(BeNil())
-
-	str := string(b)
-	req := graphql.NewRequest(str)
-
-	req.Var("filter", map[string]string{"uniqueUserId": uniqueUserId})
-	req.Var("first", 1)
-	req.Var("after", "0")
-
-	req.Header.Set("Cache-Control", "no-cache")
-
-	ctx := context.Background()
-
-	var respData struct {
+	respData, err := ExecuteGqlQueryFromFileWithHeaders[struct {
 		Users model.UserConnection `json:"Users"`
-	}
+	}](
+		port,
+		"../api/graphql/graph/queryCollection/user/listUsers.graphql",
+		map[string]any{
+			"filter": map[string]string{"uniqueUserId": uniqueUserId},
+			"first":  1,
+			"after":  "0"},
+		nil,
+	)
 
-	if err := util2.RequestWithBackoff(
-		func() error { return client.Run(ctx, req, &respData) },
-	); err != nil {
-		logrus.WithError(err).WithField("request", req).Fatalln("Error while unmarshaling")
-	}
+	Expect(err).ToNot(HaveOccurred())
 
 	return &respData.Users
+}
+
+func QueryDeleteUser(port string, id string) string {
+	respData, err := ExecuteGqlQueryFromFileWithHeaders[struct {
+		Id string `json:"deleteUser"`
+	}](
+		port,
+		"../api/graphql/graph/queryCollection/user/delete.graphql",
+		map[string]any{"id": id},
+		nil,
+	)
+
+	Expect(err).ToNot(HaveOccurred())
+
+	return respData.Id
 }
