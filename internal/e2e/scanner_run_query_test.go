@@ -26,7 +26,6 @@ func newScannerRunTest() *scannerRunTest {
 	db := dbm.NewTestSchemaWithoutMigration()
 	cfg := dbm.DbConfig()
 	cfg.Port = e2e_common.GetRandomFreePort()
-	cfg.AuthzOpenFgaApiUrl = ""
 	s := e2e_common.NewRunningServer(cfg)
 
 	return &scannerRunTest{s: s, cfg: cfg, db: db}
@@ -144,7 +143,7 @@ var _ = Describe("Creating ScannerRun via API", Label("e2e", "ScannerRun"), func
 	})
 
 	When("the database is empty", func() {
-		Context("and a mutation query is performed", Label("create.graphql"), func() {
+		Context("and a mutation query is performed", func() {
 			It("creates new ScannerRun", func() {
 				sampleTag := gofakeit.Word()
 				sampleUUID := gofakeit.UUID()
@@ -153,7 +152,7 @@ var _ = Describe("Creating ScannerRun via API", Label("e2e", "ScannerRun"), func
 			})
 		})
 
-		Context("and a get query is performed", Label("create.graphql"), func() {
+		Context("and a get query is performed", func() {
 			It("responds with ScannerRun data", func() {
 				sampleTag := gofakeit.Word()
 				sampleUUID := gofakeit.UUID()
@@ -165,7 +164,7 @@ var _ = Describe("Creating ScannerRun via API", Label("e2e", "ScannerRun"), func
 			})
 		})
 
-		Context("and a mutation query is performed", Label("create.graphql"), func() {
+		Context("and a mutation query is performed", func() {
 			It("creates new ScannerRun and completes the scanner run", func() {
 				sampleTag := gofakeit.Word()
 				sampleUUID := gofakeit.UUID()
@@ -181,7 +180,7 @@ var _ = Describe("Creating ScannerRun via API", Label("e2e", "ScannerRun"), func
 			})
 		})
 
-		Context("and a mutation query is performed", Label("create.graphql"), func() {
+		Context("and a mutation query is performed", func() {
 			It("creates new ScannerRun and fails the scanner run", func() {
 				sampleTag := gofakeit.Word()
 				sampleUUID := gofakeit.UUID()
