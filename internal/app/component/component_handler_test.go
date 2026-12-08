@@ -325,6 +325,7 @@ var _ = Describe("When creating Component", Label("app", "CreateComponent"), fun
 			cfg = common.GetTestConfig(authEnabled)
 			enableLogs := false
 			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			handlerContext.Authz.RemoveAllRelations()
 		})
 
 		AfterEach(func() {
@@ -391,6 +392,8 @@ var _ = Describe("When creating Component", Label("app", "CreateComponent"), fun
 
 				newComp := test.NewFakeComponentEntity()
 				filter.CCRN = []*string{&newComp.CCRN}
+				noAccess := int64(-1)
+				filter.Id = []*int64{&noAccess}
 				db.On("CreateComponent", &newComp).Return(&newComp, nil)
 				db.On("GetComponents", mock.Anything, filter, []entity.Order{}).Return([]entity.ComponentResult{}, nil)
 
@@ -557,6 +560,7 @@ var _ = Describe("When deleting Component", Label("app", "DeleteComponent"), fun
 			cfg = common.GetTestConfig(authEnabled)
 			enableLogs := false
 			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			handlerContext.Authz.RemoveAllRelations()
 		})
 
 		AfterEach(func() {

@@ -330,6 +330,10 @@ func (h *HeurekaApp) SubscribeAuthzHandlers() {
 			event.EventHandlerFunc(component_version.OnComponentVersionUpdateAuthz),
 		},
 		{
+			issue_variant.UpdateIssueVariantEventName,
+			event.EventHandlerFunc(issue_variant.OnIssueVariantUpdateAuthz),
+		},
+		{
 			issue_match.UpdateIssueMatchEventName,
 			event.EventHandlerFunc(issue_match.OnIssueMatchUpdateAuthz),
 		},

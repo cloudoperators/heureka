@@ -653,16 +653,28 @@ var _ = Describe("When updating ComponentVersion", Label("app", "UpdateComponent
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 				db.On("UpdateComponentVersion", componentVersion.ComponentVersion).Return(nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeComponentVersion,
-					ObjectId:   openfga.ObjectIdFromInt(componentVersion.Id),
+				// ListComponentVersions scopes by accessible component IDs (AuthzObjectType=TypeComponent);
+				// seed can_view on the parent component so the read-back filter resolves correctly.
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelCanWrite,
+						ObjectType: openfga.TypeComponentVersion,
+						ObjectId:   openfga.ObjectIdFromInt(componentVersion.Id),
+					},
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelCanWrite,
+						ObjectType: openfga.TypeComponent,
+						ObjectId:   openfga.ObjectIdFromInt(componentVersion.ComponentId),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
 				filter.Id = []*int64{&componentVersion.Id}
+				filter.ComponentId = []*int64{&componentVersion.ComponentId}
 				db.On("GetComponentVersions", mock.Anything, filter, []entity.Order{}).Return([]entity.ComponentVersionResult{componentVersion}, nil)
 
 				componenVersionService = cv.NewComponentVersionHandler(handlerContext)

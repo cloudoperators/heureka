@@ -19,6 +19,7 @@ import (
 	graphqlapi "github.com/cloudoperators/heureka/internal/api/graphql"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/database/mariadb"
+	"github.com/cloudoperators/heureka/internal/openfga"
 	"github.com/cloudoperators/heureka/internal/util"
 	util2 "github.com/cloudoperators/heureka/pkg/util"
 	"github.com/onuryilmaz/ginprom"
@@ -71,6 +72,10 @@ func NewServer(cfg util.Config) *Server {
 	db, err := mariadb.NewSqlDatabase(cfg)
 	if err != nil {
 		logrus.WithError(err).Fatalln("Error while Creating Db")
+	}
+
+	if err := openfga.RunTupleBackfill(ctx, db, openfga.NewAuthorizationHandler(&cfg, true)); err != nil {
+		logrus.WithError(err).Fatalln("Error during OpenFGA tuple backfill")
 	}
 
 	application := app.NewHeurekaApp(ctx, &wg, db, cfg, mve)

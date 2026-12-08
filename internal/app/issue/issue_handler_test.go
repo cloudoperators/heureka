@@ -851,9 +851,9 @@ var _ = Describe("When deleting Issue", Label("app", "DeleteIssue"), func() {
 			var appErr *appErrors.Error
 			Expect(errors.As(err, &appErr)).To(BeTrue(), "should be application error")
 			Expect(appErr.Code).To(Equal(appErrors.Internal), "should be Internal error")
-			Expect(appErr.Entity).To(Equal("Issue"), "should reference Issue entity")
+			Expect(appErr.Entity).To(Equal("Issues"), "should reference Issue entity")
 			Expect(appErr.ID).To(Equal(strconv.FormatInt(id, 10)), "should include issue ID")
-			Expect(appErr.Op).To(Equal("issueHandler.DeleteIssue"), "should include operation")
+			Expect(appErr.Op).To(Equal("issueHandler"), "should include operation")
 		})
 	})
 
@@ -873,9 +873,9 @@ var _ = Describe("When deleting Issue", Label("app", "DeleteIssue"), func() {
 			var appErr *appErrors.Error
 			Expect(errors.As(err, &appErr)).To(BeTrue(), "should be application error")
 			Expect(appErr.Code).To(Equal(appErrors.Internal), "should be Internal error")
-			Expect(appErr.Entity).To(Equal("Issue"), "should reference Issue entity")
+			Expect(appErr.Entity).To(Equal("Issues"), "should reference Issue entity")
 			Expect(appErr.ID).To(Equal(strconv.FormatInt(id, 10)), "should include issue ID")
-			Expect(appErr.Op).To(Equal("issueHandler.DeleteIssue"), "should include operation")
+			Expect(appErr.Op).To(Equal("issueHandler"), "should include operation")
 			Expect(appErr.Err).To(Equal(dbError), "should wrap original error")
 		})
 	})

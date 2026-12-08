@@ -461,12 +461,22 @@ var _ = Describe("When updating SupportGroup", Label("app", "UpdateSupportGroup"
 			db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 			db.On("UpdateSupportGroup", supportGroup.SupportGroup).Return(nil)
 
-			err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-				UserType:   openfga.TypeUser,
-				UserId:     openfga.UserIdFromInt(userId),
-				Relation:   openfga.RelCanWrite,
-				ObjectType: openfga.TypeSupportGroup,
-				ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+			// can_write is derived from admin from role; seed both required tuples
+			err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+				{
+					UserType:   openfga.TypeUser,
+					UserId:     openfga.UserIdFromInt(userId),
+					Relation:   openfga.RelAdmin,
+					ObjectType: openfga.TypeRole,
+					ObjectId:   openfga.SystemRoleId,
+				},
+				{
+					UserType:   openfga.TypeRole,
+					UserId:     openfga.UserId(openfga.SystemRoleId),
+					Relation:   openfga.RelRole,
+					ObjectType: openfga.TypeSupportGroup,
+					ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+				},
 			})
 			Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
@@ -660,12 +670,22 @@ var _ = Describe("When deleting SupportGroup", Label("app", "DeleteSupportGroup"
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 				db.On("DeleteSupportGroup", id, mock.Anything).Return(nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeSupportGroup,
-					ObjectId:   openfga.ObjectIdFromInt(id),
+				// can_write is derived from admin from role; seed both required tuples
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelAdmin,
+						ObjectType: openfga.TypeRole,
+						ObjectId:   openfga.SystemRoleId,
+					},
+					{
+						UserType:   openfga.TypeRole,
+						UserId:     openfga.UserId(openfga.SystemRoleId),
+						Relation:   openfga.RelRole,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(id),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
@@ -820,6 +840,21 @@ var _ = Describe(
 		})
 
 		Context("and checking write permission for AddServiceToSupportGroup/RemoveServiceFromSupportGroup", func() {
+			BeforeEach(func() {
+				authEnabled := true
+				authCfg := common.GetTestConfig(authEnabled)
+				enableLogs := false
+				handlerContext.Authz = openfga.NewAuthorizationHandler(authCfg, enableLogs)
+				handlerContext.Authz.RemoveAllRelations()
+			})
+
+			AfterEach(func() {
+				authEnabled := false
+				authCfg := common.GetTestConfig(authEnabled)
+				enableLogs := false
+				handlerContext.Authz = openfga.NewAuthorizationHandler(authCfg, enableLogs)
+			})
+
 			It("denies adding a service when the user lacks can_write permission on the support group", func() {
 				userId := int64(9104)
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
@@ -836,12 +871,22 @@ var _ = Describe(
 				db.On("AddServiceToSupportGroup", supportGroup.Id, service.Id).Return(nil)
 				db.On("GetSupportGroups", mock.Anything, filter, order).Return([]entity.SupportGroupResult{supportGroup}, nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeSupportGroup,
-					ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+				// can_write is derived from admin from role; seed both required tuples
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelAdmin,
+						ObjectType: openfga.TypeRole,
+						ObjectId:   openfga.SystemRoleId,
+					},
+					{
+						UserType:   openfga.TypeRole,
+						UserId:     openfga.UserId(openfga.SystemRoleId),
+						Relation:   openfga.RelRole,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
@@ -867,12 +912,22 @@ var _ = Describe(
 				db.On("RemoveServiceFromSupportGroup", supportGroup.Id, service.Id).Return(nil)
 				db.On("GetSupportGroups", mock.Anything, filter, order).Return([]entity.SupportGroupResult{supportGroup}, nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeSupportGroup,
-					ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+				// can_write is derived from admin from role; seed both required tuples
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelAdmin,
+						ObjectType: openfga.TypeRole,
+						ObjectId:   openfga.SystemRoleId,
+					},
+					{
+						UserType:   openfga.TypeRole,
+						UserId:     openfga.UserId(openfga.SystemRoleId),
+						Relation:   openfga.RelRole,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
@@ -1028,6 +1083,21 @@ var _ = Describe(
 		})
 
 		Context("and checking write permission for AddUserToSupportGroup/RemoveUserFromSupportGroup", func() {
+			BeforeEach(func() {
+				authEnabled := true
+				authCfg := common.GetTestConfig(authEnabled)
+				enableLogs := false
+				handlerContext.Authz = openfga.NewAuthorizationHandler(authCfg, enableLogs)
+				handlerContext.Authz.RemoveAllRelations()
+			})
+
+			AfterEach(func() {
+				authEnabled := false
+				authCfg := common.GetTestConfig(authEnabled)
+				enableLogs := false
+				handlerContext.Authz = openfga.NewAuthorizationHandler(authCfg, enableLogs)
+			})
+
 			It("denies adding a user when the user lacks can_write permission on the support group", func() {
 				userId := int64(9106)
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
@@ -1044,12 +1114,22 @@ var _ = Describe(
 				db.On("AddUserToSupportGroup", supportGroup.Id, user.Id).Return(nil)
 				db.On("GetSupportGroups", mock.Anything, filter, order).Return([]entity.SupportGroupResult{supportGroup}, nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeSupportGroup,
-					ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+				// can_write is derived from admin from role; seed both required tuples
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelAdmin,
+						ObjectType: openfga.TypeRole,
+						ObjectId:   openfga.SystemRoleId,
+					},
+					{
+						UserType:   openfga.TypeRole,
+						UserId:     openfga.UserId(openfga.SystemRoleId),
+						Relation:   openfga.RelRole,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
@@ -1075,12 +1155,22 @@ var _ = Describe(
 				db.On("RemoveUserFromSupportGroup", supportGroup.Id, user.Id).Return(nil)
 				db.On("GetSupportGroups", mock.Anything, filter, order).Return([]entity.SupportGroupResult{supportGroup}, nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeSupportGroup,
-					ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+				// can_write is derived from admin from role; seed both required tuples
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelAdmin,
+						ObjectType: openfga.TypeRole,
+						ObjectId:   openfga.SystemRoleId,
+					},
+					{
+						UserType:   openfga.TypeRole,
+						UserId:     openfga.UserId(openfga.SystemRoleId),
+						Relation:   openfga.RelRole,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(supportGroup.Id),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 

@@ -106,6 +106,7 @@ var _ = Describe("When listing IssueVariants", Label("app", "ListIssueVariants")
 			Authz:    authz,
 		}
 		rs = issue_repository.NewIssueRepositoryHandler(handlerContext)
+		db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{}, nil).Maybe()
 	})
 
 	When("the list option does include the totalCount", func() {
@@ -224,6 +225,7 @@ var _ = Describe(
 				Authz:    authz,
 			}
 			rs = issue_repository.NewIssueRepositoryHandler(handlerContext)
+			db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{}, nil).Maybe()
 		})
 
 		When("having different priority", func() {

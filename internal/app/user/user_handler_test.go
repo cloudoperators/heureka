@@ -380,8 +380,20 @@ var _ = Describe("When updating User", Label("app", "UpdateUser"), func() {
 			db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{user.Id}, nil)
 			db.On("UpdateUser", &user).Return(nil)
 
+			// UpdateUser reads back via ListUsers scoped by support_group IDs.
+			sgId := int64(1)
 			filter.Id = []*int64{&user.Id}
+			filter.SupportGroupId = []*int64{&sgId}
 			db.On("GetUsers", mock.Anything, filter, mock.Anything).Return([]entity.UserResult{{User: &user}}, nil)
+
+			err := handlerContext.Authz.AddRelation(openfga.RelationInput{
+				UserType:   openfga.TypeUser,
+				UserId:     openfga.UserIdFromInt(user.Id),
+				Relation:   openfga.RelMember,
+				ObjectType: openfga.TypeSupportGroup,
+				ObjectId:   openfga.ObjectIdFromInt(sgId),
+			})
+			Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
 			userHandler = u.NewUserHandler(handlerContext)
 			updatedUser, err := userHandler.UpdateUser(common.NewAdminContext(), &user)
@@ -404,16 +416,27 @@ var _ = Describe("When updating User", Label("app", "UpdateUser"), func() {
 			db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{actingUserId}, nil)
 			db.On("UpdateUser", &user).Return(nil)
 
-			err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-				UserType:   openfga.TypeUser,
-				UserId:     openfga.UserIdFromInt(actingUserId),
-				Relation:   openfga.RelAdmin,
-				ObjectType: openfga.TypeRole,
-				ObjectId:   openfga.SystemRoleId,
+			sgId := int64(1)
+			err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+				{
+					UserType:   openfga.TypeUser,
+					UserId:     openfga.UserIdFromInt(actingUserId),
+					Relation:   openfga.RelAdmin,
+					ObjectType: openfga.TypeRole,
+					ObjectId:   openfga.SystemRoleId,
+				},
+				{
+					UserType:   openfga.TypeRole,
+					UserId:     openfga.UserId(openfga.SystemRoleId),
+					Relation:   openfga.RelRole,
+					ObjectType: openfga.TypeSupportGroup,
+					ObjectId:   openfga.ObjectIdFromInt(sgId),
+				},
 			})
 			Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
 			filter.Id = []*int64{&user.Id}
+			filter.SupportGroupId = []*int64{&sgId}
 			db.On("GetUsers", mock.Anything, filter, mock.Anything).Return([]entity.UserResult{{User: &user}}, nil)
 
 			userHandler = u.NewUserHandler(handlerContext)

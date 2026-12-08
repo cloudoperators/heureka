@@ -680,16 +680,30 @@ var _ = Describe("When updating Service", Label("app", "UpdateService"), func() 
 			db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 			db.On("UpdateService", service.Service).Return(nil)
 
-			err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-				UserType:   openfga.TypeUser,
-				UserId:     openfga.UserIdFromInt(userId),
-				Relation:   openfga.RelCanWrite,
-				ObjectType: openfga.TypeService,
-				ObjectId:   openfga.ObjectIdFromInt(service.Id),
+			// UpdateService reads back via GetService→ListServices, which scopes by accessible
+			// support_group IDs (AuthzObjectType=TypeSupportGroup). Seed a support group the user
+			// is a member of so the read-back filter resolves correctly.
+			sgId := int64(1)
+			err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+				{
+					UserType:   openfga.TypeUser,
+					UserId:     openfga.UserIdFromInt(userId),
+					Relation:   openfga.RelCanWrite,
+					ObjectType: openfga.TypeService,
+					ObjectId:   openfga.ObjectIdFromInt(service.Id),
+				},
+				{
+					UserType:   openfga.TypeUser,
+					UserId:     openfga.UserIdFromInt(userId),
+					Relation:   openfga.RelMember,
+					ObjectType: openfga.TypeSupportGroup,
+					ObjectId:   openfga.ObjectIdFromInt(sgId),
+				},
 			})
 			Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
 			filter.Id = []*int64{&service.Id}
+			filter.SupportGroupId = []*int64{&sgId}
 			db.On("GetServices", mock.Anything, filter, []entity.Order{}).Return([]entity.ServiceResult{service}, nil)
 
 			serviceHandler = s.NewServiceHandler(handlerContext)
@@ -1057,14 +1071,27 @@ var _ = Describe("When modifying owner and Service", Label("app", "OwnerService"
 				userId := int64(9004)
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 				db.On("AddOwnerToService", service.Id, owner.Id).Return(nil)
+
+				// AddOwnerToService reads back via GetService→ListServices, scoped by support_group IDs.
+				sgId := int64(1)
+				filter.SupportGroupId = []*int64{&sgId}
 				db.On("GetServices", mock.Anything, filter, []entity.Order{}).Return([]entity.ServiceResult{service}, nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeService,
-					ObjectId:   openfga.ObjectIdFromInt(service.Id),
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelCanWrite,
+						ObjectType: openfga.TypeService,
+						ObjectId:   openfga.ObjectIdFromInt(service.Id),
+					},
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelMember,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(sgId),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
@@ -1088,14 +1115,27 @@ var _ = Describe("When modifying owner and Service", Label("app", "OwnerService"
 				userId := int64(9005)
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 				db.On("RemoveOwnerFromService", service.Id, owner.Id).Return(nil)
+
+				// RemoveOwnerFromService reads back via GetService→ListServices, scoped by support_group IDs.
+				sgId := int64(1)
+				filter.SupportGroupId = []*int64{&sgId}
 				db.On("GetServices", mock.Anything, filter, []entity.Order{}).Return([]entity.ServiceResult{service}, nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeService,
-					ObjectId:   openfga.ObjectIdFromInt(service.Id),
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelCanWrite,
+						ObjectType: openfga.TypeService,
+						ObjectId:   openfga.ObjectIdFromInt(service.Id),
+					},
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelMember,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(sgId),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
@@ -1197,44 +1237,20 @@ var _ = Describe(
 				userId := int64(9006)
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeIssueRepository,
-					ObjectId:   openfga.ObjectIdFromInt(issueRepository.Id),
-				})
-				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
-
 				serviceHandler = s.NewServiceHandler(handlerContext)
-				_, err = serviceHandler.AddIssueRepositoryToService(ctx, service.Id, issueRepository.Id, priority)
+				_, err := serviceHandler.AddIssueRepositoryToService(ctx, service.Id, issueRepository.Id, priority)
 
 				expectPermissionDenied(err)
 			})
 
-			It("denies adding an issueRepository when the user lacks can_write on the issueRepository", func() {
-				userId := int64(9007)
-				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
-
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeService,
-					ObjectId:   openfga.ObjectIdFromInt(service.Id),
-				})
-				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
-
-				serviceHandler = s.NewServiceHandler(handlerContext)
-				_, err = serviceHandler.AddIssueRepositoryToService(ctx, service.Id, issueRepository.Id, priority)
-
-				expectPermissionDenied(err)
-			})
-
-			It("allows adding an issueRepository when the user has can_write on both the service and the issueRepository", func() {
+			It("allows adding an issueRepository when the user has can_write on the service", func() {
 				userId := int64(9008)
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 				db.On("AddIssueRepositoryToService", service.Id, issueRepository.Id, priority).Return(nil)
+
+				// AddIssueRepositoryToService reads back via GetService→ListServices, scoped by support_group IDs.
+				sgId := int64(1)
+				filter.SupportGroupId = []*int64{&sgId}
 				db.On("GetServices", mock.Anything, filter, []entity.Order{}).Return([]entity.ServiceResult{service}, nil)
 
 				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
@@ -1251,6 +1267,13 @@ var _ = Describe(
 						Relation:   openfga.RelCanWrite,
 						ObjectType: openfga.TypeIssueRepository,
 						ObjectId:   openfga.ObjectIdFromInt(issueRepository.Id),
+					},
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelMember,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(sgId),
 					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relations")
@@ -1261,7 +1284,7 @@ var _ = Describe(
 				Expect(result).NotTo(BeNil(), "service should be returned")
 			})
 
-			It("denies removing an issueRepository when the user lacks can_write on either side", func() {
+			It("denies removing an issueRepository when the user lacks can_write on the service", func() {
 				userId := int64(9009)
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 
@@ -1271,10 +1294,14 @@ var _ = Describe(
 				expectPermissionDenied(err)
 			})
 
-			It("allows removing an issueRepository when the user has can_write on both the service and the issueRepository", func() {
+			It("allows removing an issueRepository when the user has can_write on the service", func() {
 				userId := int64(9010)
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 				db.On("RemoveIssueRepositoryFromService", service.Id, issueRepository.Id).Return(nil)
+
+				// RemoveIssueRepositoryFromService reads back via GetService→ListServices, scoped by support_group IDs.
+				sgId := int64(1)
+				filter.SupportGroupId = []*int64{&sgId}
 				db.On("GetServices", mock.Anything, filter, []entity.Order{}).Return([]entity.ServiceResult{service}, nil)
 
 				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
@@ -1291,6 +1318,13 @@ var _ = Describe(
 						Relation:   openfga.RelCanWrite,
 						ObjectType: openfga.TypeIssueRepository,
 						ObjectId:   openfga.ObjectIdFromInt(issueRepository.Id),
+					},
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelMember,
+						ObjectType: openfga.TypeSupportGroup,
+						ObjectId:   openfga.ObjectIdFromInt(sgId),
 					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relations")

@@ -107,6 +107,63 @@ func OnIssueVariantCreateAuthz(db database.Database, e event.Event, authz openfg
 	}
 }
 
+// OnIssueVariantUpdateAuthz is a handler for the UpdateIssueVariantEvent.
+// Fields that can be updated in IssueVariant which affect tuple relations include:
+// issuevariant_issue_repository_id
+func OnIssueVariantUpdateAuthz(db database.Database, e event.Event, authz openfga.Authorization) {
+	op := appErrors.CallerOp()
+
+	l := logrus.WithFields(logrus.Fields{
+		"event":   "OnIssueVariantUpdateAuthz",
+		"payload": e,
+	})
+
+	if updateEvent, ok := e.(*UpdateIssueVariantEvent); ok {
+		if updateEvent.IssueVariant.IssueRepositoryId != 0 {
+			existingRelations, err := authz.ListRelations(openfga.RelationInput{
+				UserType:   openfga.TypeIssueRepository,
+				UserId:     openfga.UserIdFromInt(updateEvent.IssueVariant.IssueRepositoryId),
+				Relation:   openfga.RelIssueRepository,
+				ObjectType: openfga.TypeIssueVariant,
+				ObjectId:   openfga.ObjectIdFromInt(updateEvent.IssueVariant.Id),
+			})
+			if err != nil {
+				wrappedErr := appErrors.InternalError(string(op), "IssueVariant", "", err)
+				l.Error(wrappedErr)
+
+				return
+			}
+
+			// If no matching relation exists, the repository was reassigned — replace it.
+			if len(existingRelations) == 0 {
+				removeInput := openfga.RelationInput{
+					UserType:   openfga.TypeIssueRepository,
+					Relation:   openfga.RelIssueRepository,
+					ObjectType: openfga.TypeIssueVariant,
+					ObjectId:   openfga.ObjectIdFromInt(updateEvent.IssueVariant.Id),
+					// UserId left empty to match any issue_repository
+				}
+				newRelation := openfga.RelationInput{
+					UserType:   openfga.TypeIssueRepository,
+					UserId:     openfga.UserIdFromInt(updateEvent.IssueVariant.IssueRepositoryId),
+					Relation:   openfga.RelIssueRepository,
+					ObjectType: openfga.TypeIssueVariant,
+					ObjectId:   openfga.ObjectIdFromInt(updateEvent.IssueVariant.Id),
+				}
+
+				if err := authz.UpdateRelation(newRelation, removeInput); err != nil {
+					wrappedErr := appErrors.InternalError(string(op), "IssueVariant", "", err)
+					l.Error(wrappedErr)
+				}
+			}
+		}
+	} else {
+		err := errors.New("OnIssueVariantUpdateAuthz: triggered with wrong event type")
+		wrappedErr := appErrors.InternalError(string(op), "IssueVariant", "", err)
+		l.Error(wrappedErr)
+	}
+}
+
 // OnIssueVariantDeleteAuthz is a handler for the DeleteIssueVariantEvent
 // It deletes all OpenFGA relation tuples containing that issue variant
 func OnIssueVariantDeleteAuthz(db database.Database, e event.Event, authz openfga.Authorization) {

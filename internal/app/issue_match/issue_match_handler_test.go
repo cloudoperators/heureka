@@ -733,16 +733,30 @@ var _ = Describe("When updating IssueMatch", Label("app", "UpdateIssueMatch"), f
 				db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 				db.On("UpdateIssueMatch", issueMatch.IssueMatch).Return(nil)
 
-				err := handlerContext.Authz.AddRelation(openfga.RelationInput{
-					UserType:   openfga.TypeUser,
-					UserId:     openfga.UserIdFromInt(userId),
-					Relation:   openfga.RelCanWrite,
-					ObjectType: openfga.TypeIssueMatch,
-					ObjectId:   openfga.ObjectIdFromInt(issueMatch.Id),
+				// GetIssueMatch checks can_view (satisfied via can_write→can_view), then calls
+				// ListIssueMatches which scopes by accessible component_instance IDs
+				// (AuthzObjectType=TypeComponentInstance). Seed can_view on the parent so the
+				// read-back filter resolves correctly.
+				err := handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelCanWrite,
+						ObjectType: openfga.TypeIssueMatch,
+						ObjectId:   openfga.ObjectIdFromInt(issueMatch.Id),
+					},
+					{
+						UserType:   openfga.TypeUser,
+						UserId:     openfga.UserIdFromInt(userId),
+						Relation:   openfga.RelCanWrite,
+						ObjectType: openfga.TypeComponentInstance,
+						ObjectId:   openfga.ObjectIdFromInt(issueMatch.ComponentInstanceId),
+					},
 				})
 				Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
 				filter.Id = []*int64{&issueMatch.Id}
+				filter.ComponentInstanceId = []*int64{&issueMatch.ComponentInstanceId}
 				db.On("GetIssueMatches", mock.Anything, filter, []entity.Order{}).Return([]entity.IssueMatchResult{issueMatch}, nil)
 
 				issueMatchHandler = im.NewIssueMatchHandler(handlerContext, nil)

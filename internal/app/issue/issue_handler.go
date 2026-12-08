@@ -78,6 +78,11 @@ func (is *issueHandler) ListIssues(
 ) (*entity.IssueList, error) {
 	op := appErrors.CallerOp()
 
+	if err := is.ApplyAuthzFilter(ctx, op, filter); err != nil {
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{"filter": filter})
+		return nil, err
+	}
+
 	issueList := entity.IssueList{List: &entity.List[entity.IssueResult]{}}
 
 	common.EnsurePaginated(&filter.Paginated)

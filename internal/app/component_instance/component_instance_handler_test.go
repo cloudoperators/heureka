@@ -862,6 +862,7 @@ var _ = Describe(
 					userId := int64(9402)
 					db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
 
+					componentInstance.ComponentInstance.ParentId = 0
 					componentInstanceHandler = ci.NewComponentInstanceHandler(handlerContext)
 					_, err := componentInstanceHandler.UpdateComponentInstance(common.NewAdminContext(), componentInstance.ComponentInstance, nil)
 
@@ -871,6 +872,7 @@ var _ = Describe(
 				It("allows the update when the user has can_write permission on the component instance", func() {
 					userId := int64(9402)
 					db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{userId}, nil)
+					componentInstance.ComponentInstance.ParentId = 0
 					db.On("UpdateComponentInstance", componentInstance.ComponentInstance).Return(nil)
 
 					err := handlerContext.Authz.AddRelation(openfga.RelationInput{
@@ -883,7 +885,9 @@ var _ = Describe(
 					Expect(err).To(BeNil(), "no error should be thrown when adding relation")
 
 					filter.Id = []*int64{&componentInstance.Id}
-					db.On("GetComponentInstances", mock.Anything, filter, []entity.Order{}).Return([]entity.ComponentInstanceResult{componentInstance}, nil)
+					db.On("GetComponentInstances", mock.Anything, mock.MatchedBy(func(f *entity.ComponentInstanceFilter) bool {
+						return len(f.Id) == 1 && *f.Id[0] == componentInstance.Id
+					}), []entity.Order{}).Return([]entity.ComponentInstanceResult{componentInstance}, nil)
 
 					componentInstanceHandler = ci.NewComponentInstanceHandler(handlerContext)
 					updatedComponentInstance, err := componentInstanceHandler.UpdateComponentInstance(common.NewAdminContext(), componentInstance.ComponentInstance, nil)

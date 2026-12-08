@@ -126,6 +126,10 @@ func (b *BaseHandler[R, F]) CheckPermission(
 func (b *BaseHandler[R, F]) checkPermission(
 	ctx context.Context, op appErrors.Op, objectEntity string, relation openfga.RelationType, objectType openfga.ObjectType, objectId openfga.ObjectId,
 ) (bool, error) {
+	if b.cfg.Authz == nil {
+		return true, nil
+	}
+
 	currentUserId, err := GetCurrentUserId(ctx, b.db)
 	if err != nil {
 		return false, appErrors.InternalError(string(op), objectEntity, string(objectId), err)
@@ -190,6 +194,11 @@ func (b *BaseHandler[R, F]) CheckSystemAdminPermission(ctx context.Context, op a
 	// Then check if the user has the system-admin relation on the system role.
 	// uses GetCurrentUniqueUserId from token context to determine the current user/scanner identity.
 	if err := b.checkSystemRolePermission(op, openfga.UserId(uniqueUserId), openfga.RelationType(uniqueUserId)); err != nil {
+		if !appErrors.Is(err, appErrors.PermissionDenied) {
+			// FGA throws a non-permission error (the unique user ID is not a valid OpenFGA relation
+			// tuple). Treat this denied.
+			return appErrors.PermissionDeniedError(string(op), b.cfg.Entity, "")
+		}
 		return err
 	}
 
@@ -229,6 +238,48 @@ func (b *BaseHandler[R, F]) checkSystemRolePermission(op appErrors.Op, userId op
 
 // PushEvent forwards an event to the registry.
 func (b *BaseHandler[R, F]) PushEvent(e event.Event) { b.eventRegistry.PushEvent(e) }
+
+// ApplyAuthzFilter applies the accessible-ID authorization filter to filter.
+// Call this before any custom query branches in entity-specific List methods that bypass the
+// canonical List (Currently only issues does that).
+func (b *BaseHandler[R, F]) ApplyAuthzFilter(ctx context.Context, op appErrors.Op, filter F) error {
+	if b.cfg.Authz == nil || b.cfg.AuthzApplyFn == nil {
+		return nil
+	}
+
+	currentUserId, err := GetCurrentUserId(ctx, b.db)
+	if err != nil {
+		return appErrors.InternalError(string(op), b.cfg.Entity, "", err)
+	}
+
+	accessibleIds, err := b.cfg.Authz.GetListOfAccessibleObjectIds(
+		openfga.UserId(fmt.Sprint(currentUserId)),
+		b.cfg.AuthzObjectType,
+	)
+	if err != nil {
+		return appErrors.InternalError(string(op), b.cfg.Entity, "", err)
+	}
+
+	uniqueUserId, err := GetCurrentUniqueUserId(ctx)
+	if err != nil {
+		return appErrors.InternalError(string(op), b.cfg.Entity, "", err)
+	}
+
+	if uniqueUserId != fmt.Sprint(currentUserId) {
+		uniqueAccessibleIds, err := b.cfg.Authz.GetListOfAccessibleObjectIds(
+			openfga.UserId(uniqueUserId),
+			b.cfg.AuthzObjectType,
+		)
+		if err != nil {
+			return appErrors.InternalError(string(op), b.cfg.Entity, "", err)
+		}
+
+		accessibleIds = unionAccessibleIds(accessibleIds, uniqueAccessibleIds)
+	}
+
+	b.cfg.AuthzApplyFn(filter, accessibleIds)
+	return nil
+}
 
 // List is the canonical paginated list implementation for any entity.
 // Entity-specific ListXxx methods call this, passing appErrors.CallerOp(), and then push their domain event.

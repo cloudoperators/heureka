@@ -84,6 +84,7 @@ var _ = Describe("When listing IssueRepositories", Label("app", "ListIssueReposi
 			EventReg: er,
 			Authz:    authz,
 		}
+		db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{}, nil).Maybe()
 	})
 
 	When("the list option does include the totalCount", func() {
