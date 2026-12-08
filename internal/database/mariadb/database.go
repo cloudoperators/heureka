@@ -479,11 +479,27 @@ func NewTimeRangeFilterProperty[T any](column string, param func(T) *entity.Time
 	}
 }
 
+// validateJsonFilterAttrs returns an error if any JSON key is not a valid JSONPath identifier.
+func validateJsonFilterAttrs(j *entity.Json) ([]util.JsonAttribute, error) {
+	attrs := util.SeparateJsonAttributes(*j)
+	for _, a := range attrs {
+		if !util.IsValidJsonPathKey(a.Key) {
+			return nil, fmt.Errorf("invalid JSON filter key %q", a.Key)
+		}
+	}
+
+	return attrs, nil
+}
+
 func buildJsonFilterQuery(filter []*entity.Json, column string, op string) string {
 	var conFilQueries []string
 
 	for _, conFil := range filter {
-		attrs := util.SeparateJsonAttributes(*conFil)
+		attrs, err := validateJsonFilterAttrs(conFil)
+		if err != nil {
+			logrus.WithError(err).Warning("Skipping JSON filter entry with invalid key")
+			continue
+		}
 
 		var queries []string
 		for _, conAttr := range attrs {
@@ -493,7 +509,9 @@ func buildJsonFilterQuery(filter []*entity.Json, column string, op string) strin
 			)
 		}
 
-		conFilQueries = append(conFilQueries, combineFilterQueries(queries, OP_AND))
+		if len(queries) > 0 {
+			conFilQueries = append(conFilQueries, combineFilterQueries(queries, OP_AND))
+		}
 	}
 
 	return combineFilterQueries(conFilQueries, op)
@@ -503,7 +521,11 @@ func buildJsonQueryParameters(params []any, filter []*entity.Json) []any {
 	var conQueryParams []any
 
 	for _, conFil := range filter {
-		attrs := util.SeparateJsonAttributes(*conFil)
+		attrs, err := validateJsonFilterAttrs(conFil)
+		if err != nil {
+			continue
+		}
+
 		for _, conAttr := range attrs {
 			conQueryParams = append(conQueryParams, conAttr.Attr)
 		}
