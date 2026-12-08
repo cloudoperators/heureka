@@ -4,10 +4,12 @@
 package e2e_test
 
 import (
+	"encoding/json"
+
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/database/mariadb"
 	e2e_common "github.com/cloudoperators/heureka/internal/e2e/common"
-	"github.com/cloudoperators/heureka/internal/entity"
+	testentity "github.com/cloudoperators/heureka/internal/entity/test"
 	"github.com/cloudoperators/heureka/internal/util"
 	"github.com/sapcc/go-api-declarations/cadf"
 	"github.com/sapcc/go-bits/audittools"
@@ -19,12 +21,7 @@ import (
 	. "github.com/onsi/gomega/gstruct"
 )
 
-const (
-	testUserUniqueUserId = "E0000010"
-	testUserType         = entity.HumanUserType
-	testUserName         = "Dummy User"
-	testUserEmail        = "dummy.user@dev.null"
-)
+const testUserId = 2
 
 type auditTest struct {
 	s           *server.Server
@@ -50,34 +47,129 @@ func (at *auditTest) tearDown() {
 }
 
 func (at *auditTest) createTestUserViaGraphqlApi() *model.User {
-	testUser := e2e_common.User{
-		UniqueUserID: testUserUniqueUserId,
-		Type:         testUserType,
-		Name:         testUserName,
-		Email:        testUserEmail,
-	}
-	return e2e_common.QueryCreateUser(at.cfg.Port, testUser)
+	testUser := testentity.NewFakeUserEntity()
+	return e2e_common.QueryCreateUser(
+		at.cfg.Port,
+		e2e_common.User{
+			UniqueUserID: testUser.UniqueUserID,
+			Type:         testUser.Type,
+			Name:         testUser.Name,
+			Email:        testUser.Email,
+		},
+	)
 }
 
-func (at *auditTest) expectTestUserEventPublishedByAuditor(tu *model.User) {
+func (at *auditTest) updateTestUserViaGraphqlApi(userId string) *model.User {
+	updateTestUser := testentity.NewFakeUserEntity()
+	return e2e_common.QueryUpdateUser(
+		at.cfg.Port,
+		e2e_common.User{
+			Type: updateTestUser.Type,
+			Name: updateTestUser.Name,
+		},
+		userId,
+	)
+
+}
+
+func (at *auditTest) deleteTestUserViaGraphqlApi(userId string) {
+	e2e_common.QueryDeleteUser(at.cfg.Port, userId)
+}
+
+func (at *auditTest) expectTestUserCreateEventPublishedByAuditor(tu *model.User) {
 	events := at.mockAuditor.RecordedEvents()
 	Expect(events).To(HaveLen(1))
 
 	Expect(events[0]).To(MatchFields(IgnoreExtras, Fields{
 		"Action":      Equal(cadf.CreateAction),
-		"Outcome":     Equal("success"),
+		"Outcome":     Equal(cadf.SuccessOutcome),
 		"RequestPath": Equal("/query"),
 		"Reason": Equal(cadf.Reason{
 			ReasonType: "HTTP",
-			ReasonCode: "201",
+			ReasonCode: "200",
 		}),
 		"Target": MatchFields(IgnoreExtras, Fields{
-			"name":         Equal(testUserName),
-			"uniqueUserId": Equal(testUserUniqueUserId),
-			"type":         Equal(testUserType),
-			"email":        Equal(testUserEmail),
-		}),
+			"Attachments": HaveExactElements(
+				MatchFields(IgnoreExtras, Fields{
+					"Name": Equal("user"),
+					"Content": WithTransform(parseAttachmentContent, MatchKeys(IgnoreExtras, Keys{
+						"id":           BeNumerically("==", testUserId),
+						"uniqueUserId": Equal(*tu.UniqueUserID),
+						"type":         BeNumerically("==", tu.Type),
+						"name":         Equal(*tu.Name),
+						"email":        Equal(*tu.Email),
+					})),
+				}),
+			)},
+		),
 	}))
+}
+
+func (at *auditTest) expectTestUserUpdateEventPublishedByAuditor(utu *model.User) {
+	events := at.mockAuditor.RecordedEvents()
+	Expect(events).To(HaveLen(1))
+
+	Expect(events[0]).To(MatchFields(IgnoreExtras, Fields{
+		"Action":      Equal(cadf.UpdateAction),
+		"Outcome":     Equal(cadf.SuccessOutcome),
+		"RequestPath": Equal("/query"),
+		"Reason": Equal(cadf.Reason{
+			ReasonType: "HTTP",
+			ReasonCode: "200",
+		}),
+		"Target": MatchFields(IgnoreExtras, Fields{
+			"Attachments": HaveExactElements(
+				MatchFields(IgnoreExtras, Fields{
+					"Name": Equal("user"),
+					"Content": WithTransform(parseAttachmentContent,
+						SatisfyAll(
+							MatchKeys(IgnoreExtras, Keys{
+								"id":   BeNumerically("==", testUserId),
+								"type": BeNumerically("==", utu.Type),
+								"name": Equal(*utu.Name),
+							}),
+							Not(HaveKey("uniqueUserId")), // As we would like to have only updated fields
+							Not(HaveKey("email")),
+						)),
+				}),
+			)},
+		),
+	}))
+}
+
+func (at *auditTest) expectTestUserDeleteEventPublishedByAuditor(tu *model.User) {
+	events := at.mockAuditor.RecordedEvents()
+	Expect(events).To(HaveLen(1))
+
+	Expect(events[0]).To(MatchFields(IgnoreExtras, Fields{
+		"Action":      Equal(cadf.DeleteAction),
+		"Outcome":     Equal(cadf.SuccessOutcome),
+		"RequestPath": Equal("/query"),
+		"Reason": Equal(cadf.Reason{
+			ReasonType: "HTTP",
+			ReasonCode: "200",
+		}),
+		"Target": MatchFields(IgnoreExtras, Fields{
+			"Attachments": HaveExactElements(
+				MatchFields(IgnoreExtras, Fields{
+					"Name": Equal("user"),
+					"Content": WithTransform(parseAttachmentContent, MatchKeys(IgnoreExtras, Keys{
+						"id":           BeNumerically("==", testUserId),
+						"uniqueUserId": Equal(*tu.UniqueUserID),
+						"type":         BeNumerically("==", tu.Type),
+						"name":         Equal(*tu.Name),
+						"email":        Equal(*tu.Email),
+					})),
+				}),
+			)},
+		),
+	}))
+}
+
+func parseAttachmentContent(raw string) (map[string]any, error) {
+	var m map[string]any
+	err := json.Unmarshal([]byte(raw), &m)
+	return m, err
 }
 
 var _ = Describe("Report audit events", Label("e2e", "Audit"), func() {
@@ -91,11 +183,37 @@ var _ = Describe("Report audit events", Label("e2e", "Audit"), func() {
 		at.tearDown()
 	})
 
-	When("the database is empty", func() {
-		Context("and creating new user", func() {
-			It("sends audit event via auditor", func() {
+	When("checking user lifecycle", func() {
+		Context("creating new user", func() {
+			It("sends audit create event via auditor", func() {
 				testUser := at.createTestUserViaGraphqlApi()
-				at.expectTestUserEventPublishedByAuditor(testUser)
+				at.expectTestUserCreateEventPublishedByAuditor(testUser)
+			})
+		})
+		Context("updating user", func() {
+			var testUser *model.User
+
+			BeforeEach(func() {
+				testUser = at.createTestUserViaGraphqlApi()
+				at.mockAuditor.IgnoreEventsUntilNow()
+			})
+
+			It("sends audit update event via auditor", func() {
+				updatedTestUser := at.updateTestUserViaGraphqlApi(testUser.ID)
+				at.expectTestUserUpdateEventPublishedByAuditor(updatedTestUser)
+			})
+		})
+		Context("deleting user", func() {
+			var testUser *model.User
+
+			BeforeEach(func() {
+				testUser = at.createTestUserViaGraphqlApi()
+				at.mockAuditor.IgnoreEventsUntilNow()
+			})
+
+			It("sends audit update event via auditor", func() {
+				at.deleteTestUserViaGraphqlApi(testUser.ID)
+				at.expectTestUserDeleteEventPublishedByAuditor(testUser)
 			})
 		})
 	})

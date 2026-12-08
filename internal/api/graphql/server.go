@@ -50,6 +50,7 @@ func NewGraphQLAPI(a app.Heureka, db database.Database, cfg util.Config) *GraphQ
 
 func (g *GraphQLAPI) CreateEndpoints(router *gin.Engine) {
 	router.Use(g.rateLimiter.Middleware())
+	router.Use(gqlmiddleware.AuditRequestMiddleware())
 	router.Use(g.auth.Middleware())
 	router.Use(gqlmiddleware.QueryCounter())
 	router.GET("/playground", g.playgroundHandler())

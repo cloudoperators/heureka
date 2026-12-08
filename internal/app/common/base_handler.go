@@ -4,11 +4,15 @@
 package common
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/cloudoperators/heureka/internal/api/graphql/middleware"
 	"github.com/cloudoperators/heureka/internal/app/event"
 	applog "github.com/cloudoperators/heureka/internal/app/logging"
 	"github.com/cloudoperators/heureka/internal/cache"
@@ -16,6 +20,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
+	"github.com/sapcc/go-api-declarations/cadf"
 	"github.com/sapcc/go-bits/audittools"
 	"github.com/sirupsen/logrus"
 )
@@ -50,6 +55,8 @@ type BaseConfig[R entity.HasCursor, F entity.Filter] struct {
 	AuthzObjectType       openfga.ObjectType
 	AuthzApplyFn          func(filter F, accessibleIds []*int64)
 	GetWithAggregationsFn func(context.Context, F, []entity.Order) ([]R, error)
+
+	Auditor audittools.Auditor
 }
 
 // BaseHandler provides the canonical List implementation shared by all entity handlers.
@@ -211,4 +218,106 @@ func (b *BaseHandler[R, F]) Delete(ctx context.Context, id int64) error {
 	}
 
 	return nil
+}
+
+func (b *BaseHandler[R, F]) PushAuditEvent(ctx context.Context, action cadf.Action, issuerId int64, name string, et any) error {
+	if b.auditor == nil || b.auditor == audittools.NewNullAuditor() { // Skip fast if not configured
+		return nil
+	}
+
+	data, err := toMapAny(et)
+	if err != nil {
+		return err
+	}
+
+	attachment, err := cadf.NewJSONAttachment(name, data)
+	if err != nil {
+		return err
+	}
+
+	request, err := middleware.RequestFromContext(ctx)
+	if err != nil {
+		return err
+	}
+
+	b.auditor.Record(
+		audittools.Event{
+			Request:    request,
+			User:       User{ID: issuerId},
+			ReasonCode: http.StatusOK,
+			Action:     action,
+			Target: ResourceTarget{
+				Attachment: attachment,
+			},
+			Time: time.Now().UTC(),
+		},
+	)
+	return nil
+}
+
+type User struct {
+	ID int64
+}
+
+func (u User) AsInitiator(host cadf.Host) cadf.Resource {
+	return cadf.Resource{
+		ID:      strconv.FormatInt(u.ID, 10),
+		Name:    strconv.FormatInt(u.ID, 10),
+		TypeURI: "service/security/account/user",
+		Host:    &host,
+	}
+}
+
+type ResourceTarget struct {
+	Attachment cadf.Attachment
+}
+
+func (rt ResourceTarget) Render() cadf.Resource {
+	return cadf.Resource{
+		Attachments: []cadf.Attachment{rt.Attachment},
+	}
+}
+
+func toMapAny(v any) (map[string]any, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber() // Prevents float64 conversion; decodes numbers as json.Number
+
+	var out map[string]any
+	if err := dec.Decode(&out); err != nil {
+		return nil, err
+	}
+
+	normalizeNumbers(out)
+	return out, nil
+}
+
+// normalizeNumbers recursively converts json.Number to int64 (or float64 if it has decimals).
+func normalizeNumbers(v any) any {
+	switch val := v.(type) {
+	case map[string]any:
+		for k, elem := range val {
+			val[k] = normalizeNumbers(elem)
+		}
+		return val
+	case []any:
+		for i, elem := range val {
+			val[i] = normalizeNumbers(elem)
+		}
+		return val
+	case json.Number:
+		if i, err := val.Int64(); err == nil {
+			return i
+		}
+		if f, err := val.Float64(); err == nil {
+			return f
+		}
+		return val.String()
+	default:
+		return v
+	}
 }
