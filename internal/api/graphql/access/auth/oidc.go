@@ -50,6 +50,7 @@ func NewOidcAuthMethod(l *logrus.Logger, cfg *util.Config, resolve UserResolver)
 		if resolve == nil {
 			l.Fatal("NewOidcAuthMethod: resolve is nil")
 		}
+
 		oidcProvider, err := oidc.NewProvider(context.TODO(), cfg.AuthOidcUrl)
 		if err != nil {
 			l.Error("Could not initialize OIDC provider: ", err, " (", cfg.AuthOidcUrl, ")")
