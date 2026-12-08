@@ -32,6 +32,7 @@ func technicalUserResolver(expectedSubject string) auth.UserResolver {
 		if uniqueUserId != expectedSubject {
 			return 0, entity.InvalidUserType, fmt.Errorf("user not found")
 		}
+
 		return testTokenUserId, entity.TechnicalUserType, nil
 	}
 }

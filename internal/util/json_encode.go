@@ -6,8 +6,18 @@ package util
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 )
+
+// jsonPathKeyPattern enforces ECMAScript identifier rules: each dot-separated segment must start
+// with a letter or underscore; array-index notation ([N]) is also permitted.
+var jsonPathKeyPattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_\-]*((\.[a-zA-Z_][a-zA-Z0-9_\-]*)|(\[\d+\]))*$`)
+
+// IsValidJsonPathKey returns true if key is safe to interpolate into a SQL JSONPath expression.
+func IsValidJsonPathKey(key string) bool {
+	return key != "" && jsonPathKeyPattern.MatchString(key)
+}
 
 func ConvertStrToJsonNoError(jsonStr *string) *map[string]any {
 	if jsonStr == nil {

@@ -35,13 +35,16 @@ func NewAuth(cfg *util.Config, resolve auth.UserResolver, enableLog bool) *Auth 
 func NewDbUserResolver(db database.Database) auth.UserResolver {
 	return func(ctx context.Context, uniqueUserId string) (int64, entity.UserType, error) {
 		filter := &entity.UserFilter{UniqueUserID: []*string{&uniqueUserId}}
+
 		users, err := db.GetUsers(ctx, filter, nil)
 		if err != nil {
 			return 0, entity.InvalidUserType, fmt.Errorf("db lookup failed: %w", err)
 		}
+
 		if len(users) == 0 {
 			return 0, entity.InvalidUserType, fmt.Errorf("user not found")
 		}
+
 		return users[0].Id, users[0].Type, nil
 	}
 }
