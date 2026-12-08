@@ -15,6 +15,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/app/issue_variant"
 	"github.com/cloudoperators/heureka/internal/cache"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/sirupsen/logrus"
 )
 
@@ -42,19 +43,8 @@ func NewSIEMAlertHandler(
 	}
 }
 
-type SIEMAlertHandlerError struct {
-	message string
-}
-
-func NewSIEMAlertHandlerError(message string) *SIEMAlertHandlerError {
-	return &SIEMAlertHandlerError{message: message}
-}
-
-func (e *SIEMAlertHandlerError) Error() string {
-	return e.message
-}
-
 func (h *siemAlertHandler) DeleteSIEMAlert(ctx context.Context, id int64) error {
+	op := appErrors.CallerOp()
 	l := logrus.WithFields(logrus.Fields{
 		"siemAlertId": id,
 	})
@@ -65,17 +55,20 @@ func (h *siemAlertHandler) DeleteSIEMAlert(ctx context.Context, id int64) error 
 		Id:        []*int64{&id},
 		IssueType: []*string{&securityEvent},
 	}, entity.NewListOptions())
-	if err != nil || matches == nil || len(matches.Elements) == 0 {
+	if err != nil {
 		l.Error(err)
+		return appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "resolving SIEM alert", err)
+	}
 
-		return NewSIEMAlertHandlerError("Internal error while resolving SIEM alert.")
+	if matches == nil || len(matches.Elements) == 0 {
+		return appErrors.NotFoundError(string(op), "SIEMAlert", fmt.Sprint(id))
 	}
 
 	issueId := matches.Elements[0].IssueId
 
 	if err := h.issueMatchHandler.DeleteIssueMatch(ctx, id); err != nil {
 		l.Error(err)
-		return NewSIEMAlertHandlerError("Internal error while deleting SIEM alert.")
+		return appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "deleting SIEM alert", err)
 	}
 
 	if h.cache != nil {
@@ -97,7 +90,7 @@ func (h *siemAlertHandler) DeleteSIEMAlert(ctx context.Context, id int64) error 
 	remaining, err := h.issueMatchHandler.ListIssueMatches(ctx, &entity.IssueMatchFilter{IssueId: []*int64{&issueId}}, entity.NewListOptions())
 	if err != nil {
 		l.Error(err)
-		return NewSIEMAlertHandlerError("Internal error while checking for orphaned issue.")
+		return appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "checking for orphaned issue", err)
 	}
 
 	remainingCount := 0
@@ -112,7 +105,7 @@ func (h *siemAlertHandler) DeleteSIEMAlert(ctx context.Context, id int64) error 
 		if err != nil {
 			l.Error(err)
 
-			return NewSIEMAlertHandlerError("Internal error while fetching orphaned issue variants.")
+			return appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "fetching orphaned issue variants", err)
 		}
 
 		if variants != nil {
@@ -122,7 +115,7 @@ func (h *siemAlertHandler) DeleteSIEMAlert(ctx context.Context, id int64) error 
 				if err := h.issueVariantHandler.DeleteIssueVariant(ctx, v.Id); err != nil {
 					l.WithField("variantId", v.Id).Error(err)
 
-					return NewSIEMAlertHandlerError("Internal error while deleting orphaned issue variant.")
+					return appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "deleting orphaned issue variant", err)
 				}
 			}
 		}
@@ -131,7 +124,7 @@ func (h *siemAlertHandler) DeleteSIEMAlert(ctx context.Context, id int64) error 
 
 		if err := h.issueHandler.DeleteIssue(ctx, issueId); err != nil {
 			l.WithField("issueId", issueId).Error(err)
-			return NewSIEMAlertHandlerError("Internal error while deleting orphaned issue.")
+			return appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "deleting orphaned issue", err)
 		}
 	}
 
@@ -139,6 +132,7 @@ func (h *siemAlertHandler) DeleteSIEMAlert(ctx context.Context, id int64) error 
 }
 
 func (h *siemAlertHandler) AcknowledgeSIEMAlert(ctx context.Context, id int64) (*entity.IssueMatch, error) {
+	op := appErrors.CallerOp()
 	l := logrus.WithFields(logrus.Fields{
 		"siemAlertId": id,
 	})
@@ -149,19 +143,26 @@ func (h *siemAlertHandler) AcknowledgeSIEMAlert(ctx context.Context, id int64) (
 		Id:        []*int64{&id},
 		IssueType: []*string{&securityEvent},
 	}, entity.NewListOptions())
-	if err != nil || matches == nil || len(matches.Elements) == 0 {
+	if err != nil {
 		l.Error(err)
+		return nil, appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "resolving SIEM alert", err)
+	}
 
-		return nil, NewSIEMAlertHandlerError("Internal error while resolving SIEM alert.")
+	if matches == nil || len(matches.Elements) == 0 {
+		return nil, appErrors.NotFoundError(string(op), "SIEMAlert", fmt.Sprint(id))
 	}
 
 	im := matches.Elements[0].IssueMatch
+	if im == nil {
+		return nil, appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "resolving SIEM alert", nil)
+	}
+
 	im.Acknowledged = true
 
 	updated, err := h.issueMatchHandler.UpdateIssueMatch(ctx, im)
 	if err != nil {
 		l.Error(err)
-		return nil, NewSIEMAlertHandlerError("Internal error while acknowledging SIEM alert.")
+		return nil, appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "acknowledging SIEM alert", err)
 	}
 
 	if h.cache != nil {
@@ -181,12 +182,13 @@ func (h *siemAlertHandler) AcknowledgeSIEMAlert(ctx context.Context, id int64) (
 }
 
 func (h *siemAlertHandler) UpdateSIEMAlert(ctx context.Context, id int64, input entity.UpdateIssueMatchInput) (*entity.IssueMatch, error) {
+	op := appErrors.CallerOp()
 	l := logrus.WithFields(logrus.Fields{
 		"siemAlertId": id,
 	})
 
 	if input.Comment == "" {
-		return nil, NewSIEMAlertHandlerError("A comment is required when updating a SIEM alert.")
+		return nil, appErrors.InvalidArgumentError(string(op), "SIEMAlert", "comment required")
 	}
 
 	securityEvent := entity.IssueTypeSecurityEvent.String()
@@ -197,15 +199,15 @@ func (h *siemAlertHandler) UpdateSIEMAlert(ctx context.Context, id int64, input 
 	}, entity.NewListOptions())
 	if err != nil {
 		l.Error(err)
-		return nil, NewSIEMAlertHandlerError("Internal error while resolving SIEM alert.")
+		return nil, appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "resolving SIEM alert", err)
 	}
 
 	if matches == nil || len(matches.Elements) == 0 {
-		return nil, NewSIEMAlertHandlerError("SIEM alert not found.")
+		return nil, appErrors.NotFoundError(string(op), "SIEMAlert", fmt.Sprint(id))
 	}
 
 	if matches.Elements[0].IssueMatch == nil {
-		return nil, NewSIEMAlertHandlerError("Internal error while resolving SIEM alert.")
+		return nil, appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "resolving SIEM alert", nil)
 	}
 
 	issueMatch := *matches.Elements[0].IssueMatch
@@ -223,13 +225,13 @@ func (h *siemAlertHandler) UpdateSIEMAlert(ctx context.Context, id int64, input 
 	})
 	if err != nil {
 		l.Error(err)
-		return nil, NewSIEMAlertHandlerError("Internal error while creating comment for SIEM alert.")
+		return nil, appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "creating comment for SIEM alert", err)
 	}
 
 	updated, err := h.issueMatchHandler.UpdateIssueMatch(ctx, &issueMatch)
 	if err != nil {
 		l.Error(err)
-		return nil, NewSIEMAlertHandlerError("Internal error while updating SIEM alert.")
+		return nil, appErrors.E(op, "SIEMAlert", fmt.Sprint(id), appErrors.Internal, "updating SIEM alert", err)
 	}
 
 	if h.cache != nil {

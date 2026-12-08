@@ -10,6 +10,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/sirupsen/logrus"
 )
 
@@ -32,12 +33,12 @@ func IssueTrendBaseResolver(
 
 	after, err := time.Parse(time.RFC3339, filter.After)
 	if err != nil {
-		return nil, NewResolverError("IssueTrendBaseResolver", "Bad Request - invalid 'after' date")
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("IssueTrendBaseResolver"), "IssueTrend", appErrors.InvalidArgument, "invalid 'after' date"))
 	}
 
 	before, err := time.Parse(time.RFC3339, filter.Before)
 	if err != nil {
-		return nil, NewResolverError("IssueTrendBaseResolver", "Bad Request - invalid 'before' date")
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("IssueTrendBaseResolver"), "IssueTrend", appErrors.InvalidArgument, "invalid 'before' date"))
 	}
 
 	granularity := entity.TrendGranularityDaily

@@ -9,6 +9,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/util"
 	"github.com/sirupsen/logrus"
 )
@@ -31,26 +32,17 @@ func PatchBaseResolver(
 
 	ids, err := util.ConvertStrToIntSlice(filter.ID)
 	if err != nil {
-		return nil, NewResolverError(
-			"PatchBaseResolver",
-			"Bad Request - Error while parsing filter ID",
-		)
+		return nil, ToGraphQLError(appErrors.InvalidArgumentError("PatchBaseResolver", "Patch", "Error while parsing filter ID"))
 	}
 
 	serviceIds, err := util.ConvertStrToIntSlice(filter.ServiceID)
 	if err != nil {
-		return nil, NewResolverError(
-			"PatchBaseResolver",
-			"Bad Request - Error while parsing filter Service ID",
-		)
+		return nil, ToGraphQLError(appErrors.InvalidArgumentError("PatchBaseResolver", "Patch", "Error while parsing filter Service ID"))
 	}
 
 	componentVersionIds, err := util.ConvertStrToIntSlice(filter.ComponentVersionID)
 	if err != nil {
-		return nil, NewResolverError(
-			"PatchBaseResolver",
-			"Bad Request - Error while parsing filter ComponentVersion ID",
-		)
+		return nil, ToGraphQLError(appErrors.InvalidArgumentError("PatchBaseResolver", "Patch", "Error while parsing filter ComponentVersion ID"))
 	}
 
 	f := &entity.PatchFilter{
