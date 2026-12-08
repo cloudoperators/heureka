@@ -84,7 +84,7 @@ var _ = Describe("ServiceBaseResolver (connection assembly)", func() {
 		Expect(conn.Edges).To(HaveLen(0))
 	})
 
-	It("wraps a list error with the resolver tag", func() {
+	It("returns the generic internal message on a list error", func() {
 		mockApp.On("ListServices", ctx, mock.Anything, mock.Anything).
 			Return((*entity.List[entity.ServiceResult])(nil), context.DeadlineExceeded)
 
@@ -92,7 +92,7 @@ var _ = Describe("ServiceBaseResolver (connection assembly)", func() {
 
 		Expect(conn).To(BeNil())
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(Equal("ServiceBaseResolver: " + context.DeadlineExceeded.Error()))
+		Expect(err.Error()).To(Equal("An internal server error occurred"))
 	})
 })
 

@@ -6,14 +6,7 @@ package baseResolver
 // Characterization tests for the shared single-node base resolver skeleton
 // (issue #1301, Phase 1). These pin the three control-flow branches
 // (no-parent, multiple-results, found/not-found) AND the exact client-visible
-// error strings for BOTH coexisting error styles, so the generic
-// singleNodeByChildIds helper is proven behavior-preserving:
-//   - SingleServiceBaseResolver uses the old NewResolverError style
-//     ("<Op>: <msg>", resolver name leaked),
-//   - SingleIssueBaseResolver uses the structured ToGraphQLError style
-//     (sanitized message; note the current E(...) arg order makes the
-//     "No parent provided" string an ID, so InvalidArgument sanitizes to
-//     "Invalid issue" and Internal to the generic internal message).
+// error strings for the structured ToGraphQLError/appErrors style.
 
 import (
 	"context"
@@ -49,7 +42,7 @@ func newParent(childIds []*int64) *model.NodeParent {
 	return &model.NodeParent{ChildIds: childIds}
 }
 
-var _ = Describe("SingleServiceBaseResolver (old error style)", func() {
+var _ = Describe("SingleServiceBaseResolver", func() {
 	var (
 		mockApp *mocks.MockHeureka
 		ctx     context.Context
@@ -60,15 +53,15 @@ var _ = Describe("SingleServiceBaseResolver (old error style)", func() {
 		ctx = gqlTestContext()
 	})
 
-	It("returns a tagged bad-request error when parent is nil", func() {
+	It("returns a bad-request error when parent is nil", func() {
 		result, err := SingleServiceBaseResolver(mockApp, ctx, nil)
 
 		Expect(result).To(BeNil())
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(Equal("SingleServiceBaseResolver: Bad Request - No parent provided"))
+		Expect(err.Error()).To(Equal("No parent provided"))
 	})
 
-	It("returns a tagged internal error when multiple services are found", func() {
+	It("returns the generic internal message when multiple services are found", func() {
 		mockApp.On("ListServices", ctx, mock.Anything, mock.Anything).
 			Return(&entity.List[entity.ServiceResult]{
 				Elements: []entity.ServiceResult{
@@ -81,10 +74,10 @@ var _ = Describe("SingleServiceBaseResolver (old error style)", func() {
 
 		Expect(result).To(BeNil())
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(Equal("SingleServiceBaseResolver: Internal Error - found multiple services"))
+		Expect(err.Error()).To(Equal("An internal server error occurred"))
 	})
 
-	It("wraps a list error with the resolver tag", func() {
+	It("wraps a list error with the generic internal message", func() {
 		mockApp.On("ListServices", ctx, mock.Anything, mock.Anything).
 			Return((*entity.List[entity.ServiceResult])(nil), errors.New("db down"))
 
@@ -92,7 +85,7 @@ var _ = Describe("SingleServiceBaseResolver (old error style)", func() {
 
 		Expect(result).To(BeNil())
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(Equal("SingleServiceBaseResolver: db down"))
+		Expect(err.Error()).To(Equal("An internal server error occurred"))
 	})
 
 	It("returns nil, nil when no service is found", func() {
@@ -121,7 +114,7 @@ var _ = Describe("SingleServiceBaseResolver (old error style)", func() {
 	})
 })
 
-var _ = Describe("SingleIssueBaseResolver (structured error style)", func() {
+var _ = Describe("SingleIssueBaseResolver", func() {
 	var (
 		mockApp *mocks.MockHeureka
 		ctx     context.Context
@@ -132,12 +125,12 @@ var _ = Describe("SingleIssueBaseResolver (structured error style)", func() {
 		ctx = gqlTestContext()
 	})
 
-	It("sanitizes the no-parent error to 'Invalid issue' (current behavior)", func() {
+	It("returns a bad-request error with the reason when parent is nil", func() {
 		result, err := SingleIssueBaseResolver(mockApp, ctx, nil)
 
 		Expect(result).To(BeNil())
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(Equal("Invalid issue"))
+		Expect(err.Error()).To(Equal("No parent provided"))
 	})
 
 	It("returns the generic internal message when multiple issues are found", func() {
