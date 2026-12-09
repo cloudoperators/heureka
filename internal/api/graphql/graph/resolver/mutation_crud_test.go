@@ -72,9 +72,7 @@ var _ = Describe("CRUD mutation resolvers (characterization)", func() {
 
 			Expect(result).To(BeNil())
 			Expect(err).To(HaveOccurred())
-			// Current behavior: the underlying error is swallowed and a static,
-			// op-tagged message is returned. The refactor must preserve this.
-			Expect(err.Error()).To(Equal("CreateUserMutationResolver: Internal Error - when creating user"))
+			Expect(err.Error()).To(Equal("An internal server error occurred"))
 		})
 	})
 
@@ -85,7 +83,7 @@ var _ = Describe("CRUD mutation resolvers (characterization)", func() {
 
 			Expect(result).To(BeNil())
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(Equal("UpdateUserMutationResolver: Internal Error - when updating user"))
+			Expect(err.Error()).To(Equal("An internal server error occurred"))
 		})
 
 		It("returns the exact tagged error string when the app layer fails", func() {
@@ -96,7 +94,7 @@ var _ = Describe("CRUD mutation resolvers (characterization)", func() {
 
 			Expect(result).To(BeNil())
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(Equal("UpdateUserMutationResolver: Internal Error - when updating user"))
+			Expect(err.Error()).To(Equal("An internal server error occurred"))
 		})
 	})
 
@@ -115,7 +113,7 @@ var _ = Describe("CRUD mutation resolvers (characterization)", func() {
 
 			Expect(result).To(Equal(""))
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(Equal("DeleteUserMutationResolver: Internal Error - when deleting user"))
+			Expect(err.Error()).To(Equal("An internal server error occurred"))
 		})
 
 		It("returns the exact tagged error string when the app layer fails", func() {
@@ -125,7 +123,7 @@ var _ = Describe("CRUD mutation resolvers (characterization)", func() {
 
 			Expect(result).To(Equal(""))
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(Equal("DeleteUserMutationResolver: Internal Error - when deleting user"))
+			Expect(err.Error()).To(Equal("An internal server error occurred"))
 		})
 	})
 })

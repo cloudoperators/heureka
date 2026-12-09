@@ -11,6 +11,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app/remediation"
 	"github.com/cloudoperators/heureka/internal/app/siem_alert"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 )
 
 // remediationResolverError maps a domain error from the remediation
@@ -18,14 +19,19 @@ import (
 // layer owns the message wording; the domain only reports which reference
 // failed. verb is "creating" or "updating".
 func remediationResolverError(op, verb string, err error) error {
-	msg := "Internal Error - when " + verb + " remediation"
+	msg := "when " + verb + " remediation"
 
 	var refErr *remediation.RemediationReferenceError
 	if errors.As(err, &refErr) {
-		msg += " - " + remediationReferenceDetail(refErr)
+		detail := remediationReferenceDetail(refErr)
+		if detail != "" {
+			msg += " - " + detail
+		}
+
+		return baseResolver.ToGraphQLError(&appErrors.Error{Op: op, Entity: "Remediation", Code: appErrors.InvalidArgument, Message: msg, Err: err, Fields: map[string]any{}})
 	}
 
-	return baseResolver.NewResolverError(op, msg)
+	return baseResolver.ToGraphQLError(&appErrors.Error{Op: op, Entity: "Remediation", Code: appErrors.Internal, Message: msg, Err: err, Fields: map[string]any{}})
 }
 
 func remediationReferenceDetail(e *remediation.RemediationReferenceError) string {
@@ -206,8 +212,8 @@ func buildSIEMAlertModel(input model.SIEMAlertInput, result siem_alert.SIEMAlert
 func siemResolverError(err error) error {
 	var siemErr *siem_alert.SIEMError
 	if errors.As(err, &siemErr) {
-		return baseResolver.NewResolverError("CreateSIEMAlertMutationResolver", siemErr.Message)
+		return baseResolver.ToGraphQLError(&appErrors.Error{Op: "CreateSIEMAlertMutationResolver", Entity: "SIEMAlert", Code: appErrors.Internal, Message: siemErr.Message, Fields: map[string]any{}})
 	}
 
-	return baseResolver.NewResolverError("CreateSIEMAlertMutationResolver", err.Error())
+	return baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateSIEMAlertMutationResolver"), "SIEMAlert", appErrors.Internal, err))
 }

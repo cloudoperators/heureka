@@ -106,7 +106,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("No ScannerRun Was Created", Label("None"), func() {
+	When("No ScannerRun Was Created", func() {
 		Context("and the database is empty", func() {
 			It("GetScannerRuns should return an empty list", func() {
 				res, err := db.GetScannerRuns(nil)
@@ -117,7 +117,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("One ScannerRun was created", Label("None"), func() {
+	When("One ScannerRun was created", func() {
 		Context("and the database is empty", func() {
 			It("GetScannerRuns should return one ScannerRun", func() {
 				{
@@ -139,7 +139,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("Two ScannerRuns were created", Label("None"), func() {
+	When("Two ScannerRuns were created", func() {
 		Context("and the database is empty", func() {
 			It("GetScannerRuns should return one ScannerRun", func() {
 				{
@@ -172,7 +172,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("Two ScannerRuns were created", Label("None"), func() {
+	When("Two ScannerRuns were created", func() {
 		Context("and the database is empty", func() {
 			It("GetScannerRuns should find one ScannerRun by tag", func() {
 				{
@@ -207,7 +207,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("Two ScannerRuns were created", Label("None"), func() {
+	When("Two ScannerRuns were created", func() {
 		Context("and the database is empty", func() {
 			It(
 				"GetScannerRuns should find no ScannerRun by tag when nonexistant tag is provided",
@@ -245,7 +245,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("Two ScannerRuns were created", Label("None"), func() {
+	When("Two ScannerRuns were created", func() {
 		Context("and the database is empty", func() {
 			It("GetScannerRuns should find two ScannerRuns by tag", func() {
 				{
@@ -280,7 +280,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("Two ScannerRuns were created", Label("None"), func() {
+	When("Two ScannerRuns were created", func() {
 		Context("and the database is empty and one ScannerIsComplete", func() {
 			It("GetScannerRuns should find one ScannerRun which is completed", func() {
 				{
@@ -320,7 +320,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("Two ScannerRuns were created", Label("None"), func() {
+	When("Two ScannerRuns were created", func() {
 		Context("and the database is empty and one ScannerIsComplete", func() {
 			It("GetScannerRunTags should find two ScannerRunTags", func() {
 				{
@@ -358,7 +358,7 @@ var _ = Describe("ScannerRun", Label("database", "ScannerRun"), func() {
 		})
 	})
 
-	When("Two ScannerRuns were created with the same tag", Label("None"), func() {
+	When("Two ScannerRuns were created with the same tag", func() {
 		Context("and the database is empty and one ScannerIsComplete", func() {
 			It("GetScannerRunTags should find one ScannerRunTag", func() {
 				{

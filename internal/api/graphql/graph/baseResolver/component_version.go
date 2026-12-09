@@ -9,6 +9,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/util"
 	"github.com/sirupsen/logrus"
 )
@@ -22,18 +23,12 @@ func SingleComponentVersionBaseResolver(
 		ctx,
 		"SingleComponentVersionBaseResolver",
 		parent,
-		NewResolverError(
-			"SingleComponentVersionBaseResolver",
-			"Bad Request - No parent provided",
-		),
-		NewResolverError(
-			"SingleComponentVersionBaseResolver",
-			"Internal Error - found multiple component versions",
-		),
+		ToGraphQLError(appErrors.InvalidArgumentError("SingleComponentVersionBaseResolver", "ComponentVersion", "No parent provided")),
+		ToGraphQLError(appErrors.E(appErrors.Op("SingleComponentVersionBaseResolver"), "ComponentVersion", appErrors.Internal, "found multiple component versions")),
 		func(ctx context.Context, ids []*int64) ([]entity.ComponentVersionResult, error) {
 			componentVersions, err := app.ListComponentVersions(ctx, &entity.ComponentVersionFilter{Id: ids}, &entity.ListOptions{})
 			if err != nil {
-				return nil, NewResolverError("SingleComponentVersionBaseResolver", err.Error())
+				return nil, ToGraphQLError(appErrors.E(appErrors.Op("SingleComponentVersionBaseResolver"), "ComponentVersion", appErrors.Internal, err))
 			}
 
 			return componentVersions.Elements, nil
@@ -77,10 +72,7 @@ func ComponentVersionBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("ComponentVersionBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, NewResolverError(
-				"ComponentVersionBaseResolver",
-				"Bad Request - Error while parsing propagated ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("ComponentVersionBaseResolver", "ComponentVersion", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -94,27 +86,18 @@ func ComponentVersionBaseResolver(
 	} else {
 		componentId, err = util.ConvertStrToIntSlice(filter.ComponentID)
 		if err != nil {
-			return nil, NewResolverError(
-				"ComponentVersionBaseResolver",
-				"Bad Request - Error while parsing filter component ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("ComponentVersionBaseResolver", "ComponentVersion", "Error while parsing filter component ID"))
 		}
 	}
 
 	serviceIds, err := util.ConvertStrToIntSlice(filter.ServiceID)
 	if err != nil {
-		return nil, NewResolverError(
-			"ComponentVersionBaseResolver",
-			"Bad Request - Error while parsing filter service ID",
-		)
+		return nil, ToGraphQLError(appErrors.InvalidArgumentError("ComponentVersionBaseResolver", "ComponentVersion", "Error while parsing filter service ID"))
 	}
 
 	repositoryIds, err := util.ConvertStrToIntSlice(filter.IssueRepositoryID)
 	if err != nil {
-		return nil, NewResolverError(
-			"ComponentVersionBaseResolver",
-			"Bad Request - Error while parsing filter issue repository ID",
-		)
+		return nil, ToGraphQLError(appErrors.InvalidArgumentError("ComponentVersionBaseResolver", "ComponentVersion", "Error while parsing filter issue repository ID"))
 	}
 
 	f := &entity.ComponentVersionFilter{
@@ -176,7 +159,7 @@ func ComponentVersionBaseResolver(
 	componentVersions, err := app.ListComponentVersions(ctx, f, opt)
 	//@todo propper error handling
 	if err != nil {
-		return nil, NewResolverError("ComponentVersionBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("ComponentVersionBaseResolver"), "ComponentVersion", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(componentVersions.Elements, func(result entity.ComponentVersionResult) *model.ComponentVersionEdge {

@@ -10,6 +10,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/sirupsen/logrus"
 )
 
@@ -22,15 +23,12 @@ func SingleUserBaseResolver(
 		ctx,
 		"SingleUserBaseResolver",
 		parent,
-		NewResolverError("SingleUserBaseResolver", "Bad Request - No parent provided"),
-		NewResolverError(
-			"SingleUserBaseResolver",
-			"Internal Error - found multiple users",
-		),
+		ToGraphQLError(appErrors.InvalidArgumentError("SingleUserBaseResolver", "User", "No parent provided")),
+		ToGraphQLError(appErrors.E(appErrors.Op("SingleUserBaseResolver"), "User", appErrors.Internal, "found multiple users")),
 		func(ctx context.Context, ids []*int64) ([]entity.UserResult, error) {
 			users, err := app.ListUsers(ctx, &entity.UserFilter{Id: ids}, &entity.ListOptions{})
 			if err != nil {
-				return nil, NewResolverError("SingleUserBaseResolver", err.Error())
+				return nil, ToGraphQLError(appErrors.E(appErrors.Op("SingleUserBaseResolver"), "User", appErrors.Internal, err))
 			}
 
 			return users.Elements, nil
@@ -68,10 +66,7 @@ func UserBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("UserBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, NewResolverError(
-				"UserBaseResolver",
-				"Bad Request - Error while parsing propagated ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("UserBaseResolver", "User", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -99,7 +94,7 @@ func UserBaseResolver(
 
 	users, err := app.ListUsers(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("UserBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("UserBaseResolver"), "User", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(users.Elements, func(result entity.UserResult) *model.UserEdge {
@@ -147,7 +142,7 @@ func UserNameBaseResolver(
 
 	names, err := app.ListUserNames(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("UserNameBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("UserNameBaseResolver"), "User", appErrors.Internal, err))
 	}
 
 	return toFilterItem(names, &FilterDisplayUserName), nil
@@ -178,7 +173,7 @@ func UniqueUserIDBaseResolver(
 
 	names, err := app.ListUniqueUserIDs(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("UniqueUserIDBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("UniqueUserIDBaseResolver"), "User", appErrors.Internal, err))
 	}
 
 	return toFilterItem(names, &FilterDisplayUniqueUserId), nil
@@ -209,7 +204,7 @@ func UserNameWithIdBaseResolver(
 
 	names, ids, err := app.ListUserNamesAndIds(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("UserNameWithIdBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("UserNameWithIdBaseResolver"), "User", appErrors.Internal, err))
 	}
 
 	var valueItems []*model.ValueItem
