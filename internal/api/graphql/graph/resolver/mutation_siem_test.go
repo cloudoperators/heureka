@@ -62,7 +62,7 @@ var _ = Describe("CreateSIEMAlert (transport)", func() {
 			Expect(result).To(BeNil())
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(Equal(
-				"CreateSIEMAlertMutationResolver: Invalid Input - service, region, cluster, namespace, pod, and container are all required",
+				"service, region, cluster, namespace, pod, and container are all required",
 			))
 		})
 
@@ -74,7 +74,7 @@ var _ = Describe("CreateSIEMAlert (transport)", func() {
 
 			Expect(result).To(BeNil())
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("Invalid Input - service, region, cluster, namespace, pod, and container are all required"))
+			Expect(err.Error()).To(ContainSubstring("service, region, cluster, namespace, pod, and container are all required"))
 		})
 	})
 
@@ -152,7 +152,7 @@ var _ = Describe("CreateSIEMAlert (transport)", func() {
 	})
 
 	Describe("error mapping", func() {
-		It("wraps a SIEMError with the resolver prefix", func() {
+		It("wraps a SIEMError with the internal server error message", func() {
 			input := fullSIEMInput()
 
 			mockApp.On("CreateSIEMAlertFromInput", ctx, mock.AnythingOfType("siem_alert.SIEMAlertInput")).
@@ -161,10 +161,10 @@ var _ = Describe("CreateSIEMAlert (transport)", func() {
 			_, err := r.Mutation().CreateSIEMAlert(ctx, input)
 
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(Equal("CreateSIEMAlertMutationResolver: Internal Error - when creating service"))
+			Expect(err.Error()).To(Equal("An internal server error occurred"))
 		})
 
-		It("wraps a generic error with the resolver prefix", func() {
+		It("wraps a generic error with the internal server error message", func() {
 			input := fullSIEMInput()
 
 			mockApp.On("CreateSIEMAlertFromInput", ctx, mock.AnythingOfType("siem_alert.SIEMAlertInput")).
@@ -173,7 +173,7 @@ var _ = Describe("CreateSIEMAlert (transport)", func() {
 			_, err := r.Mutation().CreateSIEMAlert(ctx, input)
 
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(Equal("CreateSIEMAlertMutationResolver: db down"))
+			Expect(err.Error()).To(Equal("An internal server error occurred"))
 		})
 	})
 })

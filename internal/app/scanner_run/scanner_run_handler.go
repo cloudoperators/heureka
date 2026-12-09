@@ -5,34 +5,40 @@ package scanner_run
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
 	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/database"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
+	"github.com/sirupsen/logrus"
 )
 
 type scannerRunHandler struct {
 	database      database.Database
 	eventRegistry event.EventRegistry
+	keepNRuns     int
 }
 
-func NewScannerRunHandler(handlerContext common.HandlerContext) ScannerRunHandler {
+const maxRetentionValue = 2000
+
+func NewScannerRunHandler(handlerContext common.HandlerContext, keepNRuns uint64) ScannerRunHandler {
+	if keepNRuns > maxRetentionValue {
+		logrus.Warningf("Limiting max number of retentions from %d to %d", keepNRuns, maxRetentionValue)
+		keepNRuns = uint64(maxRetentionValue)
+	}
+
 	return &scannerRunHandler{
 		database:      handlerContext.DB,
 		eventRegistry: handlerContext.EventReg,
+		keepNRuns:     int(keepNRuns),
 	}
-}
-
-type ScannerRunHandlerError struct {
-	msg string
 }
 
 func (srh *scannerRunHandler) CreateScannerRun(sr *entity.ScannerRun) (bool, error) {
 	_, err := srh.database.CreateScannerRun(sr)
 	if err != nil {
-		return false, &ScannerRunHandlerError{msg: "Error creating scanner run"}
+		return false, appErrors.E(appErrors.CallerOp(), "ScannerRun", appErrors.Internal, "error creating scanner run", err)
 	}
 
 	srh.eventRegistry.PushEvent(&CreateScannerRunEvent{sr})
@@ -41,16 +47,19 @@ func (srh *scannerRunHandler) CreateScannerRun(sr *entity.ScannerRun) (bool, err
 }
 
 func (srh *scannerRunHandler) CompleteScannerRun(uuid string) (bool, error) {
+	op := appErrors.CallerOp()
+
 	_, err := srh.database.CompleteScannerRun(uuid)
 	if err != nil {
-		return false, &ScannerRunHandlerError{msg: "Error updating scanner run"}
+		return false, appErrors.E(op, "ScannerRun", appErrors.Internal, "error updating scanner run", err)
 	}
 
-	// Trigger autopatch whenever a scanner run has completed successfully
 	if _, err := srh.database.Autopatch(context.Background()); err != nil {
-		return false, &ScannerRunHandlerError{
-			msg: "Error executing autopatch in CompleteScannerRun",
-		}
+		return false, appErrors.E(op, "ScannerRun", appErrors.Internal, "error executing autopatch", err)
+	}
+
+	if err := srh.database.Autoclean(context.Background(), srh.keepNRuns); err != nil {
+		return false, appErrors.E(op, "ScannerRun", appErrors.Internal, "error executing autoclean", err)
 	}
 
 	srh.eventRegistry.PushEvent(&UpdateScannerRunEvent{successfulRun: true})
@@ -61,18 +70,12 @@ func (srh *scannerRunHandler) CompleteScannerRun(uuid string) (bool, error) {
 func (srh *scannerRunHandler) FailScannerRun(uuid string, message string) (bool, error) {
 	_, err := srh.database.FailScannerRun(uuid, message)
 	if err != nil {
-		return false, &ScannerRunHandlerError{
-			msg: fmt.Sprintf("Error updating scanner run: %v", err),
-		}
+		return false, appErrors.E(appErrors.CallerOp(), "ScannerRun", appErrors.Internal, "error updating scanner run", err)
 	}
 
 	srh.eventRegistry.PushEvent(&UpdateScannerRunEvent{successfulRun: false})
 
 	return true, nil
-}
-
-func (srhe *ScannerRunHandlerError) Error() string {
-	return srhe.msg
 }
 
 func (srh *scannerRunHandler) GetScannerRunTags() ([]string, error) {

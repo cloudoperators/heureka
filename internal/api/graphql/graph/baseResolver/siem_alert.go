@@ -9,6 +9,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
 	"k8s.io/utils/ptr"
@@ -73,7 +74,7 @@ func SIEMAlertBaseResolver(
 
 	issueMatches, err := app.ListIssueMatches(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("SIEMAlertBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("SIEMAlertBaseResolver"), "SIEMAlert", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(issueMatches.Elements, func(result entity.IssueMatchResult) *model.SIEMAlertEdge {

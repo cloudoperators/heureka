@@ -247,7 +247,8 @@ type DatabaseRow interface {
 		RatingCount |
 		RowComposite |
 		PatchRow |
-		CommentRow
+		CommentRow |
+		IssueTrendBucketRow
 }
 
 type RatingCount struct {
@@ -1161,6 +1162,7 @@ type ScannerRunRow struct {
 	StartRun    sql.NullTime   `db:"scannerrun_start_run"`
 	EndRun      sql.NullTime   `db:"scannerrun_end_run"`
 	IsCompleted sql.NullBool   `db:"scannerrun_is_completed"`
+	Error       sql.NullString `db:"scannerrun_error"`
 	CreatedAt   sql.NullTime   `db:"scannerrun_created_at"   json:"created_at"`
 	CreatedBy   sql.NullInt64  `db:"scannerrun_created_by"   json:"created_by"`
 	DeletedAt   sql.NullTime   `db:"scannerrun_deleted_at"   json:"deleted_at"`
@@ -1176,6 +1178,7 @@ func (srr ScannerRunRow) AsScannerRun() entity.ScannerRun {
 		StartRun:  GetTimeValue(srr.StartRun),
 		EndRun:    GetTimeValue(srr.EndRun),
 		Completed: GetBoolValue(srr.IsCompleted),
+		Error:     GetStringValue(srr.Error),
 		Metadata: entity.Metadata{
 			CreatedAt: GetTimeValue(srr.CreatedAt),
 			CreatedBy: GetInt64Value(srr.CreatedBy),
@@ -1193,6 +1196,7 @@ func (srr *ScannerRunRow) FromScannerRun(sr *entity.ScannerRun) {
 	srr.StartRun = sql.NullTime{Time: sr.StartRun, Valid: true}
 	srr.EndRun = sql.NullTime{Time: sr.EndRun, Valid: true}
 	srr.IsCompleted = sql.NullBool{Bool: sr.Completed, Valid: true}
+	srr.Error = sql.NullString{String: sr.Error, Valid: true}
 	srr.CreatedAt = sql.NullTime{Time: sr.CreatedAt, Valid: true}
 	srr.CreatedBy = sql.NullInt64{Int64: sr.CreatedBy, Valid: true}
 	srr.DeletedAt = sql.NullTime{Time: sr.DeletedAt, Valid: true}
@@ -1357,4 +1361,28 @@ func (cr *CommentRow) FromComment(c *entity.Comment) {
 	cr.DeletedAt = sql.NullTime{Time: c.DeletedAt, Valid: true}
 	cr.UpdatedAt = sql.NullTime{Time: c.UpdatedAt, Valid: true}
 	cr.UpdatedBy = sql.NullInt64{Int64: c.UpdatedBy, Valid: true}
+}
+
+type IssueTrendBucketRow struct {
+	BucketDate sql.NullTime  `db:"bucket_date"`
+	Critical   sql.NullInt64 `db:"critical_count"`
+	High       sql.NullInt64 `db:"high_count"`
+	Medium     sql.NullInt64 `db:"medium_count"`
+	Low        sql.NullInt64 `db:"low_count"`
+	None       sql.NullInt64 `db:"none_count"`
+	Total      sql.NullInt64 `db:"total_count"`
+	Remediated sql.NullInt64 `db:"remediated_count"`
+}
+
+func (r *IssueTrendBucketRow) AsIssueTrendBucket() entity.IssueTrendBucket {
+	return entity.IssueTrendBucket{
+		Date:       r.BucketDate.Time,
+		Critical:   GetInt64Value(r.Critical),
+		High:       GetInt64Value(r.High),
+		Medium:     GetInt64Value(r.Medium),
+		Low:        GetInt64Value(r.Low),
+		None:       GetInt64Value(r.None),
+		Total:      GetInt64Value(r.Total),
+		Remediated: GetInt64Value(r.Remediated),
+	}
 }

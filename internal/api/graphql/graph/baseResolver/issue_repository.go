@@ -9,6 +9,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
 )
@@ -22,18 +23,12 @@ func SingleIssueRepositoryBaseResolver(
 		ctx,
 		"SingleIssueRepositoryBaseResolver",
 		parent,
-		NewResolverError(
-			"SingleIssueRepositoryBaseResolver",
-			"Bad Request - No parent provided",
-		),
-		NewResolverError(
-			"SingleIssueRepositoryBaseResolver",
-			"Internal Error - found multiple issue repositories",
-		),
+		ToGraphQLError(appErrors.InvalidArgumentError("SingleIssueRepositoryBaseResolver", "IssueRepository", "No parent provided")),
+		ToGraphQLError(appErrors.E(appErrors.Op("SingleIssueRepositoryBaseResolver"), "IssueRepository", appErrors.Internal, "found multiple issue repositories")),
 		func(ctx context.Context, ids []*int64) ([]entity.IssueRepositoryResult, error) {
 			issueRepositories, err := app.ListIssueRepositories(ctx, &entity.IssueRepositoryFilter{Id: ids}, &entity.ListOptions{})
 			if err != nil {
-				return nil, NewResolverError("SingleIssueRepositoryBaseResolver", err.Error())
+				return nil, ToGraphQLError(appErrors.E(appErrors.Op("SingleIssueRepositoryBaseResolver"), "IssueRepository", appErrors.Internal, err))
 			}
 
 			return issueRepositories.Elements, nil
@@ -68,10 +63,7 @@ func IssueRepositoryBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("IssueRepositoryBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, NewResolverError(
-				"IssueRepositoryBaseResolver",
-				"Bad Request - Error while parsing propagated ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueRepositoryBaseResolver", "IssueRepository", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -96,7 +88,7 @@ func IssueRepositoryBaseResolver(
 
 	issueRepositories, err := app.ListIssueRepositories(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("IssueRepositoryBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("IssueRepositoryBaseResolver"), "IssueRepository", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(issueRepositories.Elements, func(result entity.IssueRepositoryResult) *model.IssueRepositoryEdge {

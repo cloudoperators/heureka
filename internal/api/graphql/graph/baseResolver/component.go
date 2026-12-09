@@ -22,18 +22,12 @@ func SingleComponentBaseResolver(
 		ctx,
 		"SingleComponentBaseResolver",
 		parent,
-		NewResolverError(
-			"SingleComponentBaseResolver",
-			"Bad Request - No parent provided",
-		),
-		NewResolverError(
-			"SingleComponentBaseResolver",
-			"Internal Error - found multiple components",
-		),
+		ToGraphQLError(appErrors.InvalidArgumentError("SingleComponentBaseResolver", "Component", "No parent provided")),
+		ToGraphQLError(appErrors.E(appErrors.Op("SingleComponentBaseResolver"), "Component", appErrors.Internal, "found multiple components")),
 		func(ctx context.Context, ids []*int64) ([]entity.ComponentResult, error) {
 			components, err := app.ListComponents(ctx, &entity.ComponentFilter{Id: ids}, &entity.ListOptions{})
 			if err != nil {
-				return nil, NewResolverError("SingleComponentBaseResolver", err.Error())
+				return nil, ToGraphQLError(appErrors.E(appErrors.Op("SingleComponentBaseResolver"), "Component", appErrors.Internal, err))
 			}
 
 			return components.Elements, nil
@@ -72,7 +66,7 @@ func ComponentBaseResolver(
 
 	components, err := app.ListComponents(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("ComponentBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("ComponentBaseResolver"), "Component", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(components.Elements, func(result entity.ComponentResult) *model.ComponentEdge {
@@ -118,7 +112,7 @@ func ComponentCcrnBaseResolver(
 
 	names, err := app.ListComponentCcrns(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("ComponentCcrnBaseReolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("ComponentCcrnBaseResolver"), "Component", appErrors.Internal, err))
 	}
 
 	return toFilterItem(names, &FilterDisplayComponentCcrn), nil
@@ -152,14 +146,7 @@ func ComponentIssueCountsBaseResolver(
 
 			pid, err = ParseCursor(&parentId)
 			if err != nil {
-				return nil, ToGraphQLError(
-					appErrors.E(
-						appErrors.Op("ComponentIssueCountsBaseResolver"),
-						"Issue",
-						appErrors.InvalidArgument,
-						"Error while parsing propagated ID",
-					),
-				)
+				return nil, ToGraphQLError(appErrors.InvalidArgumentError("ComponentIssueCountsBaseResolver", "Issue", "Error while parsing propagated ID"))
 			}
 		}
 

@@ -34,14 +34,7 @@ func SingleIssueBaseResolver(
 		ctx,
 		"SingleIssueBaseResolver",
 		parent,
-		ToGraphQLError(
-			appErrors.E(
-				appErrors.Op("SingleIssueBaseResolver"),
-				"Issue",
-				appErrors.InvalidArgument,
-				"No parent provided",
-			),
-		),
+		ToGraphQLError(appErrors.InvalidArgumentError("SingleIssueBaseResolver", "Issue", "No parent provided")),
 		ToGraphQLError(
 			appErrors.E(
 				appErrors.Op("SingleIssueBaseResolver"),
@@ -93,14 +86,7 @@ func IssueBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("IssueBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, ToGraphQLError(
-				appErrors.E(
-					appErrors.Op("IssueBaseResolver"),
-					"Issue",
-					appErrors.InvalidArgument,
-					"Error while parsing propagated ID",
-				),
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueBaseResolver", "Issue", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -116,10 +102,7 @@ func IssueBaseResolver(
 	if filter.IssueRepositoryID != nil {
 		irId, err = util.ConvertStrToIntSlice(filter.IssueRepositoryID)
 		if err != nil {
-			return nil, NewResolverError(
-				"IssueBaseResolver",
-				"Bad Request - unable to parse filter, the value of the filter IssueRepositoryId is invalid",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueBaseResolver", "Issue", "unable to parse filter, the value of the filter IssueRepositoryId is invalid"))
 		}
 	}
 
@@ -138,8 +121,8 @@ func IssueBaseResolver(
 		Search: filter.Search,
 
 		IssueMatchStatus:                nil, //@todo Implement
-		IssueMatchDiscoveryDate:         nil, //@todo Implement
-		IssueMatchTargetRemediationDate: nil, //@todo Implement
+		IssueMatchDiscoveryDate:         mapDateTimeFilter(filter.DiscoveryDate),
+		IssueMatchTargetRemediationDate: mapDateTimeFilter(filter.TargetRemediationDate),
 		State:                           model.GetStateFilterType(filter.State),
 	}
 
@@ -214,10 +197,7 @@ func IssueNameBaseResolver(
 	if filter.IssueRepositoryID != nil {
 		irId, err = util.ConvertStrToIntSlice(filter.IssueRepositoryID)
 		if err != nil {
-			return nil, NewResolverError(
-				"IssueBaseResolver",
-				"Bad Request - unable to parse filter, the value of the filter IssueRepositoryId is invalid",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueNameBaseResolver", "Issue", "unable to parse filter, the value of the filter IssueRepositoryId is invalid"))
 		}
 	}
 
@@ -233,8 +213,8 @@ func IssueNameBaseResolver(
 		IssueRepositoryId:               irId,
 		Search:                          filter.Search,
 		IssueMatchStatus:                nil, //@todo Implement
-		IssueMatchDiscoveryDate:         nil, //@todo Implement
-		IssueMatchTargetRemediationDate: nil, //@todo Implement
+		IssueMatchDiscoveryDate:         mapDateTimeFilter(filter.DiscoveryDate),
+		IssueMatchTargetRemediationDate: mapDateTimeFilter(filter.TargetRemediationDate),
 		State:                           model.GetStateFilterType(filter.State),
 	}
 
@@ -290,14 +270,7 @@ func IssueCountsBaseResolver(
 
 			pid, err = ParseCursor(&parentId)
 			if err != nil {
-				return nil, ToGraphQLError(
-					appErrors.E(
-						appErrors.Op("IssueCountsBaseResolver"),
-						"Issue",
-						appErrors.InvalidArgument,
-						"Error while parsing propagated ID",
-					),
-				)
+				return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueCountsBaseResolver", "Issue", "Error while parsing propagated ID"))
 			}
 		}
 

@@ -70,35 +70,35 @@ var _ = Describe("CreateRemediation (transport mapping)", func() {
 		},
 		Entry("service",
 			&remediation.RemediationReferenceError{Reference: remediation.RemediationReferenceService},
-			"CreateRemediationMutationResolver: Internal Error - when creating remediation - service id not found"),
+			"when creating remediation - service id not found"),
 		Entry("issue",
 			&remediation.RemediationReferenceError{Reference: remediation.RemediationReferenceIssue},
-			"CreateRemediationMutationResolver: Internal Error - when creating remediation - issue id not found"),
+			"when creating remediation - issue id not found"),
 		Entry("component not found",
 			&remediation.RemediationReferenceError{Reference: remediation.RemediationReferenceComponent},
-			"CreateRemediationMutationResolver: Internal Error - when creating remediation - component not found"),
+			"when creating remediation - component not found"),
 		Entry("ambiguous containerImage",
 			&remediation.RemediationReferenceError{Reference: remediation.RemediationReferenceComponent, Ambiguous: true, ComponentType: "containerImage"},
-			"CreateRemediationMutationResolver: Internal Error - when creating remediation - container image not found"),
+			"when creating remediation - container image not found"),
 		Entry("ambiguous repository",
 			&remediation.RemediationReferenceError{Reference: remediation.RemediationReferenceComponent, Ambiguous: true, ComponentType: "repository"},
-			"CreateRemediationMutationResolver: Internal Error - when creating remediation - repository not found"),
+			"when creating remediation - repository not found"),
 		Entry("ambiguous virtualMachineImage",
 			&remediation.RemediationReferenceError{Reference: remediation.RemediationReferenceComponent, Ambiguous: true, ComponentType: "virtualMachineImage"},
-			"CreateRemediationMutationResolver: Internal Error - when creating remediation - virtual machine image not found"),
+			"when creating remediation - virtual machine image not found"),
 		Entry("user",
 			&remediation.RemediationReferenceError{Reference: remediation.RemediationReferenceUser},
-			"CreateRemediationMutationResolver: Internal Error - when creating remediation - user id not found"),
+			"when creating remediation - user id not found"),
 	)
 
-	It("maps a non-reference (persistence) error to the generic create message", func() {
+	It("maps a non-reference (persistence) error to the generic internal message", func() {
 		mockApp.On("CreateRemediationFromInput", ctx, mock.AnythingOfType("remediation.RemediationCreateInput")).
 			Return((*entity.Remediation)(nil), errors.New("db down"))
 
 		_, err := r.Mutation().CreateRemediation(ctx, input)
 
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(Equal("CreateRemediationMutationResolver: Internal Error - when creating remediation"))
+		Expect(err.Error()).To(Equal("An internal server error occurred"))
 	})
 })
 
@@ -119,7 +119,7 @@ var _ = Describe("UpdateRemediation (transport mapping)", func() {
 		_, err := r.Mutation().UpdateRemediation(ctx, "not-a-number", model.RemediationInput{})
 
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(Equal("UpdateRemediationMutationResolver: Internal Error - when updating remediation"))
+		Expect(err.Error()).To(Equal("invalid remediation ID"))
 	})
 
 	It("maps an ambiguous component error to the friendly client message", func() {
@@ -131,7 +131,7 @@ var _ = Describe("UpdateRemediation (transport mapping)", func() {
 		_, err := r.Mutation().UpdateRemediation(ctx, "1", model.RemediationInput{Image: strPtr("img")})
 
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(Equal("UpdateRemediationMutationResolver: Internal Error - when updating remediation - container image not found"))
+		Expect(err.Error()).To(Equal("when updating remediation - container image not found"))
 	})
 
 	It("returns the updated remediation on success", func() {

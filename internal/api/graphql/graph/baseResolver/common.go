@@ -5,8 +5,8 @@ package baseResolver
 
 import (
 	"context"
-	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
@@ -70,22 +70,6 @@ var (
 	VulnerabilityFilterService      string = "service"
 	VulnerabilityFilterRegion       string = "region"
 )
-
-type ResolverError struct {
-	resolver string
-	msg      string
-}
-
-func (re *ResolverError) Error() string {
-	return fmt.Sprintf("%s: %s", re.resolver, re.msg)
-}
-
-func NewResolverError(resolver string, msg string) *ResolverError {
-	return &ResolverError{
-		resolver: resolver,
-		msg:      msg,
-	}
-}
 
 func ParseCursor(cursor *string) (*int64, error) {
 	if cursor == nil {
@@ -204,4 +188,34 @@ func appendIssueSeverityOrder(order []entity.Order, o *model.IssueOrderBy) []ent
 		o.ToOrderEntity(),
 		entity.Order{By: entity.IssueId, Direction: o.Direction.ToOrderDirectionEntity()},
 	)
+}
+
+func mapDateTimeFilter(f *model.DateTimeFilter) *entity.TimeFilter {
+	if f == nil {
+		return nil
+	}
+
+	var after, before time.Time
+
+	var hasAfter, hasBefore bool
+
+	if f.After != nil {
+		if t, err := time.Parse(time.RFC3339, *f.After); err == nil {
+			after = t
+			hasAfter = true
+		}
+	}
+
+	if f.Before != nil {
+		if t, err := time.Parse(time.RFC3339, *f.Before); err == nil {
+			before = t
+			hasBefore = true
+		}
+	}
+
+	if !hasAfter && !hasBefore {
+		return nil
+	}
+
+	return &entity.TimeFilter{After: after, Before: before}
 }

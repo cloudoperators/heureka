@@ -46,9 +46,44 @@ service:
 ingress:
   enabled: false
 
+# prometheusRule renders the vulnerability SLA alert definitions
+# (alerts/*.alerts) into a Prometheus Operator PrometheusRule CRD.
+prometheusRule:
+  enabled: false
+  # Selector label so the rule is picked up by the same Prometheus as the
+  # PodMonitor. Override if your Prometheus selects on a different value.
+  prometheus: kubernetes
+
+# slaMetrics controls the background collector that periodically queries
+# the DB and exposes heureka_issue_match_sla_count on /metrics.
+# Enable this alongside prometheusRule.enabled so the alerts have data.
+slaMetrics:
+  enabled: false
+  # How often (minutes) to refresh the gauge. Default: 15.
+  periodMinutes: 15
+  # Vulnerabilities whose SLA deadline falls within this many days are
+  # counted as "due_soon". Default: 14.
+  dueSoonDays: 14
+
 environment: staging
 
 seedMode: true
+
+# Authentication. At least one of `api.authToken` or `oidc.url` MUST be set;
+# the chart refuses to install otherwise (see templates/deployment.yaml).
+#
+# api.authToken: HS256 secret for service-to-service auth (scanners).
+# Tokens are minted out of band with tools/token_generator and injected into
+# each scanner as HEUREKA_API_TOKEN.
+api:
+  authToken: ""
+
+# oidc: OIDC auth for human users.
+# url: IdP discovery URL. When empty, OIDC auth is disabled.
+# clientId: OAuth client id this API verifies tokens against.
+oidc:
+  url: ""
+  clientId: ""
 
 resources: {}
   # We usually recommend not to specify default resources and to leave this as a conscious

@@ -23,6 +23,7 @@ type Database interface {
 	AddComponentVersionToIssue(int64, int64) error
 	RemoveComponentVersionFromIssue(int64, int64) error
 	GetIssueNames(context.Context, *entity.IssueFilter) ([]string, error)
+	GetIssueTrend(context.Context, entity.IssueTrendFilter) (*entity.IssueTrend, error)
 
 	GetServiceIssueVariants(
 		context.Context,
@@ -179,6 +180,7 @@ type Database interface {
 	CreateScannerRunComponentInstanceTracker(componentInstanceId int64, scannerRunUUID string) error
 
 	Autopatch(context.Context) (bool, error)
+	Autoclean(context.Context, int) error
 
 	// Batch pre-load methods for GetVulnerabilities query optimization
 	GetMaxSeverityByIssueIDs(context.Context, []int64) (map[int64]string, error)

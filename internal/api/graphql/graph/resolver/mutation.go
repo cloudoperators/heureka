@@ -14,6 +14,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app/remediation"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 )
 
 // SPDX-FileCopyrightText: 2025 SAP SE or an SAP affiliate company and Greenhouse contributors
@@ -23,10 +24,7 @@ import (
 func (r *mutationResolver) CreateUser(ctx context.Context, input model.UserInput) (*model.User, error) {
 	return createEntity(
 		ctx, input, model.NewUserEntity, r.App.CreateUser, model.NewUser,
-		baseResolver.NewResolverError(
-			"CreateUserMutationResolver",
-			"Internal Error - when creating user",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateUserMutationResolver"), "User", appErrors.Internal, "when creating user")),
 	)
 }
 
@@ -36,10 +34,7 @@ func (r *mutationResolver) UpdateUser(ctx context.Context, id string, input mode
 		ctx, id, input, model.NewUserEntity,
 		func(u *entity.User, cursor int64) { u.Id = cursor },
 		r.App.UpdateUser, model.NewUser,
-		baseResolver.NewResolverError(
-			"UpdateUserMutationResolver",
-			"Internal Error - when updating user",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateUserMutationResolver"), "User", appErrors.Internal, "when updating user")),
 	)
 }
 
@@ -47,14 +42,8 @@ func (r *mutationResolver) UpdateUser(ctx context.Context, id string, input mode
 func (r *mutationResolver) DeleteUser(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteUser,
-		baseResolver.NewResolverError(
-			"DeleteUserMutationResolver",
-			"Internal Error - when deleting user",
-		),
-		baseResolver.NewResolverError(
-			"DeleteUserMutationResolver",
-			"Internal Error - when deleting user",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteUserMutationResolver"), "User", appErrors.Internal, "when deleting user")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteUserMutationResolver"), "User", appErrors.Internal, "when deleting user")),
 	)
 }
 
@@ -62,10 +51,7 @@ func (r *mutationResolver) DeleteUser(ctx context.Context, id string) (string, e
 func (r *mutationResolver) CreateSupportGroup(ctx context.Context, input model.SupportGroupInput) (*model.SupportGroup, error) {
 	return createEntity(
 		ctx, input, model.NewSupportGroupEntity, r.App.CreateSupportGroup, model.NewSupportGroup,
-		baseResolver.NewResolverError(
-			"CreateSupportGroupMutationResolver",
-			"Internal Error - when creating supportGroup",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateSupportGroupMutationResolver"), "SupportGroup", appErrors.Internal, "when creating supportGroup")),
 	)
 }
 
@@ -75,10 +61,7 @@ func (r *mutationResolver) UpdateSupportGroup(ctx context.Context, id string, in
 		ctx, id, input, model.NewSupportGroupEntity,
 		func(e *entity.SupportGroup, cursor int64) { e.Id = cursor },
 		r.App.UpdateSupportGroup, model.NewSupportGroup,
-		baseResolver.NewResolverError(
-			"UpdateSupportGroupMutationResolver",
-			"Internal Error - when updating supportGroup",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateSupportGroupMutationResolver"), "SupportGroup", appErrors.Internal, "when updating supportGroup")),
 	)
 }
 
@@ -86,8 +69,8 @@ func (r *mutationResolver) UpdateSupportGroup(ctx context.Context, id string, in
 func (r *mutationResolver) DeleteSupportGroup(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteSupportGroup,
-		baseResolver.NewResolverError("DeleteSupportGroupMutationResolver", "Internal Error - when deleting supportGroup"),
-		baseResolver.NewResolverError("DeleteSupportGroupMutationResolver", "Internal Error - when deleting supportGroup"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteSupportGroupMutationResolver"), "SupportGroup", appErrors.Internal, "when deleting supportGroup")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteSupportGroupMutationResolver"), "SupportGroup", appErrors.Internal, "when deleting supportGroup")),
 	)
 }
 
@@ -95,10 +78,7 @@ func (r *mutationResolver) DeleteSupportGroup(ctx context.Context, id string) (s
 func (r *mutationResolver) AddServiceToSupportGroup(ctx context.Context, supportGroupID string, serviceID string) (*model.SupportGroup, error) {
 	return mutateRelation(
 		ctx, supportGroupID, serviceID, r.App.AddServiceToSupportGroup, model.NewSupportGroup,
-		baseResolver.NewResolverError(
-			"AddServiceToSupportGroupMutationResolver",
-			"Internal Error - when adding service to supportGroup",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("AddServiceToSupportGroupMutationResolver"), "SupportGroup", appErrors.Internal, "when adding service to supportGroup")),
 	)
 }
 
@@ -106,10 +86,7 @@ func (r *mutationResolver) AddServiceToSupportGroup(ctx context.Context, support
 func (r *mutationResolver) RemoveServiceFromSupportGroup(ctx context.Context, supportGroupID string, serviceID string) (*model.SupportGroup, error) {
 	return mutateRelation(
 		ctx, supportGroupID, serviceID, r.App.RemoveServiceFromSupportGroup, model.NewSupportGroup,
-		baseResolver.NewResolverError(
-			"RemoveServiceFromSupportGroupMutationResolver",
-			"Internal Error - when removing service from supportGroup",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("RemoveServiceFromSupportGroupMutationResolver"), "SupportGroup", appErrors.Internal, "when removing service from supportGroup")),
 	)
 }
 
@@ -117,10 +94,7 @@ func (r *mutationResolver) RemoveServiceFromSupportGroup(ctx context.Context, su
 func (r *mutationResolver) AddUserToSupportGroup(ctx context.Context, supportGroupID string, userID string) (*model.SupportGroup, error) {
 	return mutateRelation(
 		ctx, supportGroupID, userID, r.App.AddUserToSupportGroup, model.NewSupportGroup,
-		baseResolver.NewResolverError(
-			"AddUserToSupportGroupMutationResolver",
-			"Internal Error - when adding user to supportGroup",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("AddUserToSupportGroupMutationResolver"), "SupportGroup", appErrors.Internal, "when adding user to supportGroup")),
 	)
 }
 
@@ -128,10 +102,7 @@ func (r *mutationResolver) AddUserToSupportGroup(ctx context.Context, supportGro
 func (r *mutationResolver) RemoveUserFromSupportGroup(ctx context.Context, supportGroupID string, userID string) (*model.SupportGroup, error) {
 	return mutateRelation(
 		ctx, supportGroupID, userID, r.App.RemoveUserFromSupportGroup, model.NewSupportGroup,
-		baseResolver.NewResolverError(
-			"RemoveUserFromSupportGroupMutationResolver",
-			"Internal Error - when removing user from supportGroup",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("RemoveUserFromSupportGroupMutationResolver"), "SupportGroup", appErrors.Internal, "when removing user from supportGroup")),
 	)
 }
 
@@ -139,10 +110,7 @@ func (r *mutationResolver) RemoveUserFromSupportGroup(ctx context.Context, suppo
 func (r *mutationResolver) CreateComponent(ctx context.Context, input model.ComponentInput) (*model.Component, error) {
 	return createEntity(
 		ctx, input, model.NewComponentEntity, r.App.CreateComponent, model.NewComponent,
-		baseResolver.NewResolverError(
-			"CreateComponentMutationResolver",
-			"Internal Error - when creating component",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateComponentMutationResolver"), "Component", appErrors.Internal, "when creating component")),
 	)
 }
 
@@ -152,10 +120,7 @@ func (r *mutationResolver) UpdateComponent(ctx context.Context, id string, input
 		ctx, id, input, model.NewComponentEntity,
 		func(e *entity.Component, cursor int64) { e.Id = cursor },
 		r.App.UpdateComponent, model.NewComponent,
-		baseResolver.NewResolverError(
-			"UpdateComponentMutationResolver",
-			"Internal Error - when updating component",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateComponentMutationResolver"), "Component", appErrors.Internal, "when updating component")),
 	)
 }
 
@@ -163,8 +128,8 @@ func (r *mutationResolver) UpdateComponent(ctx context.Context, id string, input
 func (r *mutationResolver) DeleteComponent(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteComponent,
-		baseResolver.NewResolverError("DeleteComponentMutationResolver", "Internal Error - when deleting component"),
-		baseResolver.NewResolverError("DeleteComponentMutationResolver", "Internal Error - when deleting component"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteComponentMutationResolver"), "Component", appErrors.Internal, "when deleting component")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteComponentMutationResolver"), "Component", appErrors.Internal, "when deleting component")),
 	)
 }
 
@@ -176,10 +141,7 @@ func (r *mutationResolver) CreateComponentInstance(ctx context.Context, input mo
 			return r.App.CreateComponentInstance(ctx, ci, input.UUID)
 		},
 		model.NewComponentInstance,
-		baseResolver.NewResolverError(
-			"CreateComponentInstanceMutationResolver",
-			"Internal Error - when creating componentInstance",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateComponentInstanceMutationResolver"), "ComponentInstance", appErrors.Internal, "when creating componentInstance")),
 	)
 }
 
@@ -192,10 +154,7 @@ func (r *mutationResolver) UpdateComponentInstance(ctx context.Context, id strin
 			return r.App.UpdateComponentInstance(ctx, ci, input.UUID)
 		},
 		model.NewComponentInstance,
-		baseResolver.NewResolverError(
-			"UpdateComponentInstanceMutationResolver",
-			"Internal Error - when updating componentInstance",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateComponentInstanceMutationResolver"), "ComponentInstance", appErrors.Internal, "when updating componentInstance")),
 	)
 }
 
@@ -203,8 +162,8 @@ func (r *mutationResolver) UpdateComponentInstance(ctx context.Context, id strin
 func (r *mutationResolver) DeleteComponentInstance(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteComponentInstance,
-		baseResolver.NewResolverError("DeleteComponentInstanceMutationResolver", "Internal Error - when deleting componentInstance"),
-		baseResolver.NewResolverError("DeleteComponentInstanceMutationResolver", "Internal Error - when deleting componentInstance"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteComponentInstanceMutationResolver"), "ComponentInstance", appErrors.Internal, "when deleting componentInstance")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteComponentInstanceMutationResolver"), "ComponentInstance", appErrors.Internal, "when deleting componentInstance")),
 	)
 }
 
@@ -212,10 +171,7 @@ func (r *mutationResolver) DeleteComponentInstance(ctx context.Context, id strin
 func (r *mutationResolver) CreateComponentVersion(ctx context.Context, input model.ComponentVersionInput) (*model.ComponentVersion, error) {
 	return createEntity(
 		ctx, input, model.NewComponentVersionEntity, r.App.CreateComponentVersion, model.NewComponentVersion,
-		baseResolver.NewResolverError(
-			"CreateComponentVersionMutationResolver",
-			"Internal Error - when creating componentVersion",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateComponentVersionMutationResolver"), "ComponentVersion", appErrors.Internal, "when creating componentVersion")),
 	)
 }
 
@@ -225,10 +181,7 @@ func (r *mutationResolver) UpdateComponentVersion(ctx context.Context, id string
 		ctx, id, input, model.NewComponentVersionEntity,
 		func(e *entity.ComponentVersion, cursor int64) { e.Id = cursor },
 		r.App.UpdateComponentVersion, model.NewComponentVersion,
-		baseResolver.NewResolverError(
-			"UpdateComponentVersionMutationResolver",
-			"Internal Error - when updating componentVersion",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateComponentVersionMutationResolver"), "ComponentVersion", appErrors.Internal, "when updating componentVersion")),
 	)
 }
 
@@ -236,8 +189,8 @@ func (r *mutationResolver) UpdateComponentVersion(ctx context.Context, id string
 func (r *mutationResolver) DeleteComponentVersion(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteComponentVersion,
-		baseResolver.NewResolverError("DeleteComponentVersionMutationResolver", "Internal Error - when deleting componentVersion"),
-		baseResolver.NewResolverError("DeleteComponentVersionMutationResolver", "Internal Error - when deleting componentVersion"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteComponentVersionMutationResolver"), "ComponentVersion", appErrors.Internal, "when deleting componentVersion")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteComponentVersionMutationResolver"), "ComponentVersion", appErrors.Internal, "when deleting componentVersion")),
 	)
 }
 
@@ -245,10 +198,7 @@ func (r *mutationResolver) DeleteComponentVersion(ctx context.Context, id string
 func (r *mutationResolver) CreateService(ctx context.Context, input model.ServiceInput) (*model.Service, error) {
 	return createEntity(
 		ctx, input, model.NewServiceEntity, r.App.CreateService, model.NewService,
-		baseResolver.NewResolverError(
-			"CreateServiceMutationResolver",
-			"Internal Error - when creating service",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateServiceMutationResolver"), "Service", appErrors.Internal, "when creating service")),
 	)
 }
 
@@ -258,10 +208,7 @@ func (r *mutationResolver) UpdateService(ctx context.Context, id string, input m
 		ctx, id, input, model.NewServiceEntity,
 		func(e *entity.Service, cursor int64) { e.Id = cursor },
 		r.App.UpdateService, model.NewService,
-		baseResolver.NewResolverError(
-			"UpdateServiceMutationResolver",
-			"Internal Error - when updating service",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateServiceMutationResolver"), "Service", appErrors.Internal, "when updating service")),
 	)
 }
 
@@ -269,8 +216,8 @@ func (r *mutationResolver) UpdateService(ctx context.Context, id string, input m
 func (r *mutationResolver) DeleteService(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteService,
-		baseResolver.NewResolverError("DeleteServiceMutationResolver", "Internal Error - when deleting service"),
-		baseResolver.NewResolverError("DeleteServiceMutationResolver", "Internal Error - when deleting service"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteServiceMutationResolver"), "Service", appErrors.Internal, "when deleting service")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteServiceMutationResolver"), "Service", appErrors.Internal, "when deleting service")),
 	)
 }
 
@@ -278,10 +225,7 @@ func (r *mutationResolver) DeleteService(ctx context.Context, id string) (string
 func (r *mutationResolver) AddOwnerToService(ctx context.Context, serviceID string, userID string) (*model.Service, error) {
 	return mutateRelation(
 		ctx, serviceID, userID, r.App.AddOwnerToService, model.NewService,
-		baseResolver.NewResolverError(
-			"AddOwnerToServiceMutationResolver",
-			"Internal Error - when adding owner to service",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("AddOwnerToServiceMutationResolver"), "Service", appErrors.Internal, "when adding owner to service")),
 	)
 }
 
@@ -289,10 +233,7 @@ func (r *mutationResolver) AddOwnerToService(ctx context.Context, serviceID stri
 func (r *mutationResolver) RemoveOwnerFromService(ctx context.Context, serviceID string, userID string) (*model.Service, error) {
 	return mutateRelation(
 		ctx, serviceID, userID, r.App.RemoveOwnerFromService, model.NewService,
-		baseResolver.NewResolverError(
-			"RemoveOwnerFromServiceMutationResolver",
-			"Internal Error - when removing owner from service",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("RemoveOwnerFromServiceMutationResolver"), "Service", appErrors.Internal, "when removing owner from service")),
 	)
 }
 
@@ -304,10 +245,7 @@ func (r *mutationResolver) AddIssueRepositoryToService(ctx context.Context, serv
 			return r.App.AddIssueRepositoryToService(ctx, svcID, repoID, int64(priority))
 		},
 		model.NewService,
-		baseResolver.NewResolverError(
-			"AddIssueRepositoryToServiceMutationResolver",
-			"Internal Error - when adding IssueRepository to service",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("AddIssueRepositoryToServiceMutationResolver"), "Service", appErrors.Internal, "when adding IssueRepository to service")),
 	)
 }
 
@@ -315,10 +253,7 @@ func (r *mutationResolver) AddIssueRepositoryToService(ctx context.Context, serv
 func (r *mutationResolver) RemoveIssueRepositoryFromService(ctx context.Context, serviceID string, issueRepositoryID string) (*model.Service, error) {
 	return mutateRelation(
 		ctx, serviceID, issueRepositoryID, r.App.RemoveIssueRepositoryFromService, model.NewService,
-		baseResolver.NewResolverError(
-			"RemoveIssueRepositoryFromServiceMutationResolver",
-			"Internal Error - when removing IssueRepository from service",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("RemoveIssueRepositoryFromServiceMutationResolver"), "Service", appErrors.Internal, "when removing IssueRepository from service")),
 	)
 }
 
@@ -326,10 +261,7 @@ func (r *mutationResolver) RemoveIssueRepositoryFromService(ctx context.Context,
 func (r *mutationResolver) CreateIssueRepository(ctx context.Context, input model.IssueRepositoryInput) (*model.IssueRepository, error) {
 	return createEntity(
 		ctx, input, model.NewIssueRepositoryEntity, r.App.CreateIssueRepository, model.NewIssueRepository,
-		baseResolver.NewResolverError(
-			"CreateIssueRepositoryMutationResolver",
-			"Internal Error - when creating issueRepository",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateIssueRepositoryMutationResolver"), "IssueRepository", appErrors.Internal, "when creating issueRepository")),
 	)
 }
 
@@ -339,10 +271,7 @@ func (r *mutationResolver) UpdateIssueRepository(ctx context.Context, id string,
 		ctx, id, input, model.NewIssueRepositoryEntity,
 		func(e *entity.IssueRepository, cursor int64) { e.Id = cursor },
 		r.App.UpdateIssueRepository, model.NewIssueRepository,
-		baseResolver.NewResolverError(
-			"UpdateIssueRepositoryMutationResolver",
-			"Internal Error - when updating issueRepository",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateIssueRepositoryMutationResolver"), "IssueRepository", appErrors.Internal, "when updating issueRepository")),
 	)
 }
 
@@ -350,8 +279,8 @@ func (r *mutationResolver) UpdateIssueRepository(ctx context.Context, id string,
 func (r *mutationResolver) DeleteIssueRepository(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteIssueRepository,
-		baseResolver.NewResolverError("DeleteIssueRepositoryMutationResolver", "Internal Error - when deleting issueRepository"),
-		baseResolver.NewResolverError("DeleteIssueRepositoryMutationResolver", "Internal Error - when deleting issueRepository"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteIssueRepositoryMutationResolver"), "IssueRepository", appErrors.Internal, "when deleting issueRepository")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteIssueRepositoryMutationResolver"), "IssueRepository", appErrors.Internal, "when deleting issueRepository")),
 	)
 }
 
@@ -359,10 +288,7 @@ func (r *mutationResolver) DeleteIssueRepository(ctx context.Context, id string)
 func (r *mutationResolver) CreateIssue(ctx context.Context, input model.IssueInput) (*model.Issue, error) {
 	return createEntity(
 		ctx, input, model.NewIssueEntity, r.App.CreateIssue, model.NewIssue,
-		baseResolver.NewResolverError(
-			"CreateIssueMutationResolver",
-			"Internal Error - when creating issue",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateIssueMutationResolver"), "Issue", appErrors.Internal, "when creating issue")),
 	)
 }
 
@@ -372,10 +298,7 @@ func (r *mutationResolver) UpdateIssue(ctx context.Context, id string, input mod
 		ctx, id, input, model.NewIssueEntity,
 		func(e *entity.Issue, cursor int64) { e.Id = cursor },
 		r.App.UpdateIssue, model.NewIssue,
-		baseResolver.NewResolverError(
-			"UpdateIssueMutationResolver",
-			"Internal Error - when updating issue",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateIssueMutationResolver"), "Issue", appErrors.Internal, "when updating issue")),
 	)
 }
 
@@ -383,8 +306,8 @@ func (r *mutationResolver) UpdateIssue(ctx context.Context, id string, input mod
 func (r *mutationResolver) DeleteIssue(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteIssue,
-		baseResolver.NewResolverError("DeleteIssueMutationResolver", "Internal Error - when deleting issue"),
-		baseResolver.NewResolverError("DeleteIssueMutationResolver", "Internal Error - when deleting issue"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteIssueMutationResolver"), "Issue", appErrors.Internal, "when deleting issue")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteIssueMutationResolver"), "Issue", appErrors.Internal, "when deleting issue")),
 	)
 }
 
@@ -392,10 +315,7 @@ func (r *mutationResolver) DeleteIssue(ctx context.Context, id string) (string, 
 func (r *mutationResolver) AddComponentVersionToIssue(ctx context.Context, issueID string, componentVersionID string) (*model.Issue, error) {
 	return mutateRelation(
 		ctx, issueID, componentVersionID, r.App.AddComponentVersionToIssue, model.NewIssue,
-		baseResolver.NewResolverError(
-			"AddComponentVersionToIssueMutationResolver",
-			"Internal Error - when adding componentVersion to issue",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("AddComponentVersionToIssueMutationResolver"), "Issue", appErrors.Internal, "when adding componentVersion to issue")),
 	)
 }
 
@@ -403,10 +323,7 @@ func (r *mutationResolver) AddComponentVersionToIssue(ctx context.Context, issue
 func (r *mutationResolver) RemoveComponentVersionFromIssue(ctx context.Context, issueID string, componentVersionID string) (*model.Issue, error) {
 	return mutateRelation(
 		ctx, issueID, componentVersionID, r.App.RemoveComponentVersionFromIssue, model.NewIssue,
-		baseResolver.NewResolverError(
-			"RemoveComponentVersionFromIssueMutationResolver",
-			"Internal Error - when removing componentVersion from issue",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("RemoveComponentVersionFromIssueMutationResolver"), "Issue", appErrors.Internal, "when removing componentVersion from issue")),
 	)
 }
 
@@ -414,10 +331,7 @@ func (r *mutationResolver) RemoveComponentVersionFromIssue(ctx context.Context, 
 func (r *mutationResolver) CreateIssueVariant(ctx context.Context, input model.IssueVariantInput) (*model.IssueVariant, error) {
 	return createEntity(
 		ctx, input, model.NewIssueVariantEntity, r.App.CreateIssueVariant, model.NewIssueVariant,
-		baseResolver.NewResolverError(
-			"CreateIssueVariantMutationResolver",
-			"Internal Error - when creating issueVariant",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateIssueVariantMutationResolver"), "IssueVariant", appErrors.Internal, "when creating issueVariant")),
 	)
 }
 
@@ -427,10 +341,7 @@ func (r *mutationResolver) UpdateIssueVariant(ctx context.Context, id string, in
 		ctx, id, input, model.NewIssueVariantEntity,
 		func(e *entity.IssueVariant, cursor int64) { e.Id = cursor },
 		r.App.UpdateIssueVariant, model.NewIssueVariant,
-		baseResolver.NewResolverError(
-			"UpdateIssueVariantMutationResolver",
-			"Internal Error - when updating issueVariant",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateIssueVariantMutationResolver"), "IssueVariant", appErrors.Internal, "when updating issueVariant")),
 	)
 }
 
@@ -438,8 +349,8 @@ func (r *mutationResolver) UpdateIssueVariant(ctx context.Context, id string, in
 func (r *mutationResolver) DeleteIssueVariant(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteIssueVariant,
-		baseResolver.NewResolverError("DeleteIssueVariantMutationResolver", "Internal Error - when deleting issueVariant"),
-		baseResolver.NewResolverError("DeleteIssueVariantMutationResolver", "Internal Error - when deleting issueVariant"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteIssueVariantMutationResolver"), "IssueVariant", appErrors.Internal, "when deleting issueVariant")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteIssueVariantMutationResolver"), "IssueVariant", appErrors.Internal, "when deleting issueVariant")),
 	)
 }
 
@@ -447,10 +358,7 @@ func (r *mutationResolver) DeleteIssueVariant(ctx context.Context, id string) (s
 func (r *mutationResolver) CreateIssueMatch(ctx context.Context, input model.IssueMatchInput) (*model.IssueMatch, error) {
 	return createEntity(
 		ctx, input, model.NewIssueMatchEntity, r.App.CreateIssueMatch, model.NewIssueMatch,
-		baseResolver.NewResolverError(
-			"CreateIssueMatchMutationResolver",
-			"Internal Error - when creating issueMatch",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateIssueMatchMutationResolver"), "IssueMatch", appErrors.Internal, "when creating issueMatch")),
 	)
 }
 
@@ -460,10 +368,7 @@ func (r *mutationResolver) UpdateIssueMatch(ctx context.Context, id string, inpu
 		ctx, id, input, model.NewIssueMatchEntity,
 		func(e *entity.IssueMatch, cursor int64) { e.Id = cursor },
 		r.App.UpdateIssueMatch, model.NewIssueMatch,
-		baseResolver.NewResolverError(
-			"UpdateIssueMatchMutationResolver",
-			"Internal Error - when updating issueMatch",
-		),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateIssueMatchMutationResolver"), "IssueMatch", appErrors.Internal, "when updating issueMatch")),
 	)
 }
 
@@ -471,8 +376,8 @@ func (r *mutationResolver) UpdateIssueMatch(ctx context.Context, id string, inpu
 func (r *mutationResolver) DeleteIssueMatch(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteIssueMatch,
-		baseResolver.NewResolverError("DeleteIssueMatchMutationResolver", "Internal Error - when deleting issueMatch"),
-		baseResolver.NewResolverError("DeleteIssueMatchMutationResolver", "Internal Error - when deleting issueMatch"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteIssueMatchMutationResolver"), "IssueMatch", appErrors.Internal, "when deleting issueMatch")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteIssueMatchMutationResolver"), "IssueMatch", appErrors.Internal, "when deleting issueMatch")),
 	)
 }
 
@@ -481,10 +386,7 @@ func (r *mutationResolver) CreateScannerRun(ctx context.Context, input model.Sca
 
 	_, err := r.App.CreateScannerRun(&scannerRun)
 	if err != nil {
-		return false, baseResolver.NewResolverError(
-			"CreateScannerRunMutationResolver",
-			"Internal Error - when creating scannerRun",
-		)
+		return false, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateScannerRunMutationResolver"), "ScannerRun", appErrors.Internal, "when creating scannerRun"))
 	}
 
 	return true, nil
@@ -493,10 +395,7 @@ func (r *mutationResolver) CreateScannerRun(ctx context.Context, input model.Sca
 func (r *mutationResolver) CompleteScannerRun(ctx context.Context, uuid string) (bool, error) {
 	_, err := r.App.CompleteScannerRun(uuid)
 	if err != nil {
-		return false, baseResolver.NewResolverError(
-			"CompleteScannerRunMutationResolver",
-			"Internal Error - when completing scannerRun",
-		)
+		return false, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CompleteScannerRunMutationResolver"), "ScannerRun", appErrors.Internal, "when completing scannerRun"))
 	}
 
 	return true, nil
@@ -505,10 +404,7 @@ func (r *mutationResolver) CompleteScannerRun(ctx context.Context, uuid string) 
 func (r *mutationResolver) FailScannerRun(ctx context.Context, uuid string, message string) (bool, error) {
 	_, err := r.App.FailScannerRun(uuid, message)
 	if err != nil {
-		return false, baseResolver.NewResolverError(
-			"FailScannerRunMutationResolver",
-			"Internal Error - when failing scannerRun",
-		)
+		return false, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("FailScannerRunMutationResolver"), "ScannerRun", appErrors.Internal, "when failing scannerRun"))
 	}
 
 	return true, nil
@@ -540,10 +436,7 @@ func (r *mutationResolver) CreateRemediation(ctx context.Context, input model.Re
 func (r *mutationResolver) UpdateRemediation(ctx context.Context, id string, input model.RemediationInput) (*model.Remediation, error) {
 	idInt, err := baseResolver.ParseCursor(&id)
 	if err != nil {
-		return nil, baseResolver.NewResolverError(
-			"UpdateRemediationMutationResolver",
-			"Internal Error - when updating remediation",
-		)
+		return nil, baseResolver.ToGraphQLError(appErrors.InvalidArgumentError("UpdateRemediationMutationResolver", "Remediation", "invalid remediation ID"))
 	}
 
 	remediation_entity := model.NewRemediationEntity(&input)
@@ -567,17 +460,14 @@ func (r *mutationResolver) UpdateRemediation(ctx context.Context, id string, inp
 func (r *mutationResolver) DeleteRemediation(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteRemediation,
-		baseResolver.NewResolverError("DeleteRemediationMutationResolver", "Internal Error - when deleting remediation"),
-		baseResolver.NewResolverError("DeleteRemediationMutationResolver", "Internal Error - when deleting remediation"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteRemediationMutationResolver"), "Remediation", appErrors.Internal, "when deleting remediation")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteRemediationMutationResolver"), "Remediation", appErrors.Internal, "when deleting remediation")),
 	)
 }
 
 func (r *mutationResolver) CreateSIEMAlert(ctx context.Context, input model.SIEMAlertInput) (*model.SIEMAlert, error) {
 	if !allSIEMFieldsPresent(input) {
-		return nil, baseResolver.NewResolverError(
-			"CreateSIEMAlertMutationResolver",
-			"Invalid Input - service, region, cluster, namespace, pod, and container are all required",
-		)
+		return nil, baseResolver.ToGraphQLError(appErrors.InvalidArgumentError("CreateSIEMAlertMutationResolver", "SIEMAlert", "service, region, cluster, namespace, pod, and container are all required"))
 	}
 
 	result, err := r.App.CreateSIEMAlertFromInput(ctx, toSIEMOrchestrationInput(input))
@@ -593,28 +483,19 @@ func (r *mutationResolver) CreateSIEMAlert(ctx context.Context, input model.SIEM
 func (r *mutationResolver) UpdateSIEMAlert(ctx context.Context, id string, input model.SIEMAlertUpdateInput, comment string) (*model.SIEMAlertNode, error) {
 	idInt, err := baseResolver.ParseCursor(&id)
 	if err != nil {
-		return nil, baseResolver.NewResolverError(
-			"UpdateSIEMAlertMutationResolver",
-			"Internal Error - invalid SIEM alert id",
-		)
+		return nil, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateSIEMAlertMutationResolver"), "SIEMAlert", appErrors.InvalidArgument, "invalid SIEM alert id"))
 	}
 
 	var assigneeId *int64
 
 	if comment == "" {
-		return nil, baseResolver.NewResolverError(
-			"UpdateSIEMAlertMutationResolver",
-			"Invalid Input - comment is required",
-		)
+		return nil, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateSIEMAlertMutationResolver"), "SIEMAlert", appErrors.InvalidArgument, "comment is required"))
 	}
 
 	if input.AssigneeID != nil {
 		assigneeId, err = baseResolver.ParseCursor(input.AssigneeID)
 		if err != nil {
-			return nil, baseResolver.NewResolverError(
-				"UpdateSIEMAlertMutationResolver",
-				"Invalid Input - assigneeId is not a valid id",
-			)
+			return nil, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateSIEMAlertMutationResolver"), "SIEMAlert", appErrors.InvalidArgument, "assigneeId is not a valid id"))
 		}
 	}
 
@@ -633,10 +514,7 @@ func (r *mutationResolver) UpdateSIEMAlert(ctx context.Context, id string, input
 
 	updated, err := r.App.UpdateSIEMAlert(ctx, *idInt, updateInput)
 	if err != nil {
-		return nil, baseResolver.NewResolverError(
-			"UpdateSIEMAlertMutationResolver",
-			"Internal Error - when updating SIEM alert",
-		)
+		return nil, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("UpdateSIEMAlertMutationResolver"), "SIEMAlert", appErrors.Internal, "when updating SIEM alert"))
 	}
 
 	node := model.NewSIEMAlertNode(updated)
@@ -647,26 +525,20 @@ func (r *mutationResolver) UpdateSIEMAlert(ctx context.Context, id string, input
 func (r *mutationResolver) DeleteSIEMAlert(ctx context.Context, id string) (string, error) {
 	return deleteEntity(
 		ctx, id, r.App.DeleteSIEMAlert,
-		baseResolver.NewResolverError("DeleteSIEMAlertMutationResolver", "Internal Error - when deleting SIEM alert"),
-		baseResolver.NewResolverError("DeleteSIEMAlertMutationResolver", "Internal Error - when deleting SIEM alert"),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteSIEMAlertMutationResolver"), "SIEMAlert", appErrors.Internal, "when deleting SIEM alert")),
+		baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("DeleteSIEMAlertMutationResolver"), "SIEMAlert", appErrors.Internal, "when deleting SIEM alert")),
 	)
 }
 
 func (r *mutationResolver) AcknowledgeSIEMAlert(ctx context.Context, id string) (*model.SIEMAlertNode, error) {
 	idInt, err := baseResolver.ParseCursor(&id)
 	if err != nil {
-		return nil, baseResolver.NewResolverError(
-			"AcknowledgeSIEMAlertMutationResolver",
-			"Internal Error - when acknowledging SIEM alert",
-		)
+		return nil, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("AcknowledgeSIEMAlertMutationResolver"), "SIEMAlert", appErrors.InvalidArgument, "when acknowledging SIEM alert"))
 	}
 
 	im, err := r.App.AcknowledgeSIEMAlert(ctx, *idInt)
 	if err != nil {
-		return nil, baseResolver.NewResolverError(
-			"AcknowledgeSIEMAlertMutationResolver",
-			"Internal Error - when acknowledging SIEM alert",
-		)
+		return nil, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("AcknowledgeSIEMAlertMutationResolver"), "SIEMAlert", appErrors.Internal, "when acknowledging SIEM alert", err))
 	}
 
 	node := model.NewSIEMAlertNode(im)
@@ -677,12 +549,12 @@ func (r *mutationResolver) AcknowledgeSIEMAlert(ctx context.Context, id string) 
 func (r *mutationResolver) CreateSIEMAlertComment(ctx context.Context, alertID string, text string) (*model.SIEMAlertComment, error) {
 	comment, err := model.NewCommentEntity(alertID, text)
 	if err != nil {
-		return nil, baseResolver.NewResolverError("CreateSIEMAlertCommentMutationResolver", err.Error())
+		return nil, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateSIEMAlertCommentMutationResolver"), "SIEMAlertComment", appErrors.InvalidArgument, err))
 	}
 
 	newComment, err := r.App.CreateComment(ctx, comment)
 	if err != nil {
-		return nil, baseResolver.NewResolverError("CreateSIEMAlertCommentMutationResolver", err.Error())
+		return nil, baseResolver.ToGraphQLError(appErrors.E(appErrors.Op("CreateSIEMAlertCommentMutationResolver"), "SIEMAlertComment", appErrors.Internal, err))
 	}
 
 	result := model.NewSIEMAlertComment(newComment)

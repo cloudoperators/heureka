@@ -5,10 +5,10 @@ package shared
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/cloudoperators/heureka/internal/database"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/sirupsen/logrus"
 )
 
@@ -40,15 +40,14 @@ func BuildIssueVariantMap(
 			WithError(err).
 			Error("Error while fetching issue variants")
 
-		return nil, fmt.Errorf("error while fetching issue variants: %w", err)
+		return nil, appErrors.E(appErrors.CallerOp(), "IssueVariant", appErrors.Internal, "error while fetching issue variants", err)
 	}
 
-	// No issue variants found,
 	if len(issueVariants) < 1 {
 		l.WithField("event-step", "FetchIssueVariants").
 			Error("No issue variants found that are related to the issue repository")
 
-		return nil, fmt.Errorf("no issue variants found that are related to the issue repository")
+		return nil, appErrors.NotFoundError(string(appErrors.CallerOp()), "IssueVariant", "")
 	}
 
 	// create a map of issue id to variants for easy access

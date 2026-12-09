@@ -401,7 +401,7 @@ func (rh *remediationHandler) InvalidateImageVulnerabilityCaches() {
 
 func validateRiskAccepted(r *entity.Remediation) error {
 	if r.URL == "" {
-		return fmt.Errorf("URL is required for risk_accepted remediation")
+		return appErrors.InvalidArgumentError(string(appErrors.CallerOp()), "Remediation", "URL is required for risk_accepted remediation")
 	}
 
 	return nil
@@ -409,11 +409,11 @@ func validateRiskAccepted(r *entity.Remediation) error {
 
 func validateEscalation(r *entity.Remediation) error {
 	if r.Description == "" {
-		return fmt.Errorf("description is required for escalation remediation")
+		return appErrors.InvalidArgumentError(string(appErrors.CallerOp()), "Remediation", "description is required for escalation remediation")
 	}
 
 	if r.URL == "" {
-		return fmt.Errorf("URL is required for escalation remediation")
+		return appErrors.InvalidArgumentError(string(appErrors.CallerOp()), "Remediation", "URL is required for escalation remediation")
 	}
 
 	return nil

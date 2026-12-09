@@ -115,7 +115,7 @@ func BuildIssueVariantMap(
 			WithError(err).
 			Error("Error while fetching issue variants")
 
-		return nil, errors.New("error while fetching issue variants")
+		return nil, appErrors.InternalError(string(appErrors.CallerOp()), "IssueVariant", "", err)
 	}
 
 	// No issue variants found,
@@ -123,7 +123,7 @@ func BuildIssueVariantMap(
 		l.WithField("event-step", "FetchIssueVariants").
 			Error("No issue variants found that are related to the issue repository")
 
-		return nil, errors.New("no issue variants found that are related to the issue repository")
+		return nil, appErrors.NotFoundError(string(appErrors.CallerOp()), "IssueVariant", "")
 	}
 
 	// create a map of issue id to variants for easy access

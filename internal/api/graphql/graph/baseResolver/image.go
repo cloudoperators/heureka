@@ -12,6 +12,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
@@ -64,7 +65,7 @@ func ImageBaseResolver(
 
 	components, err := app.ListComponents(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("ImageBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("ImageBaseResolver"), "Image", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(components.Elements, func(result entity.ComponentResult) *model.ImageEdge {
@@ -271,7 +272,7 @@ func ImageBaseResolver(
 
 		counts, err := app.GetComponentVulnerabilityCounts(ctx, icFilter)
 		if err != nil {
-			return nil, NewResolverError("ImageBaseResolver", err.Error())
+			return nil, ToGraphQLError(appErrors.E(appErrors.Op("ImageBaseResolver"), "Image", appErrors.Internal, err))
 		}
 
 		var severityCounts model.SeverityCounts
