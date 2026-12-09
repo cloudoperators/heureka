@@ -10,6 +10,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/sirupsen/logrus"
 )
 
@@ -45,7 +46,7 @@ func SIEMAlertCommentBaseResolver(
 
 	comments, err := a.ListComments(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("SIEMAlertCommentBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("SIEMAlertCommentBaseResolver"), "SIEMAlert", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(comments.Elements, func(result entity.CommentResult) *model.SIEMAlertCommentEdge {

@@ -11,6 +11,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/util"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
@@ -26,18 +27,12 @@ func SingleIssueMatchBaseResolver(
 		ctx,
 		"SingleIssueMatchBaseResolver",
 		parent,
-		NewResolverError(
-			"SingleIssueMatchBaseResolver",
-			"Bad Request - No parent provided",
-		),
-		NewResolverError(
-			"SingleIssueMatchBaseResolver",
-			"Internal Error - found multiple IssueMatches",
-		),
+		ToGraphQLError(appErrors.InvalidArgumentError("SingleIssueMatchBaseResolver", "IssueMatch", "No parent provided")),
+		ToGraphQLError(appErrors.E(appErrors.Op("SingleIssueMatchBaseResolver"), "IssueMatch", appErrors.Internal, "found multiple IssueMatches")),
 		func(ctx context.Context, ids []*int64) ([]entity.IssueMatchResult, error) {
 			issueMatches, err := app.ListIssueMatches(ctx, &entity.IssueMatchFilter{Id: ids}, entity.NewListOptions())
 			if err != nil {
-				return nil, NewResolverError("SingleIssueMatchBaseResolver", err.Error())
+				return nil, ToGraphQLError(appErrors.E(appErrors.Op("SingleIssueMatchBaseResolver"), "IssueMatch", appErrors.Internal, err))
 			}
 
 			return issueMatches.Elements, nil
@@ -76,10 +71,7 @@ func IssueMatchBaseResolver(
 
 		pid, err := ParseCursor(&parentId)
 		if err != nil {
-			return nil, NewResolverError(
-				"IssueMatchBaseResolver",
-				"Bad Request - Error while parsing parent ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueMatchBaseResolver", "IssueMatch", "Error while parsing parent ID"))
 		}
 
 		switch parent.ParentName {
@@ -99,20 +91,14 @@ func IssueMatchBaseResolver(
 	if filter.ID != nil {
 		imIds, err = util.ConvertStrToIntSlice(filter.ID)
 		if err != nil {
-			return nil, NewResolverError(
-				"IssueMatchBaseResolver",
-				"Bad Request - unable to parse filter, the value of the filter ID is invalid",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueMatchBaseResolver", "IssueMatch", "unable to parse filter, the value of the filter ID is invalid"))
 		}
 	}
 
 	if filter.ComponentInstanceID != nil {
 		ciId, err = util.ConvertStrToIntSlice(filter.ComponentInstanceID)
 		if err != nil {
-			return nil, NewResolverError(
-				"IssueMatchBaseResolver",
-				"Bad Request - unable to parse filter, the value of the filter ComponentInstanceId is invalid",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueMatchBaseResolver", "IssueMatch", "unable to parse filter, the value of the filter ComponentInstanceId is invalid"))
 		}
 	}
 
@@ -146,7 +132,7 @@ func IssueMatchBaseResolver(
 
 	trf, err := parseDateTimeFilter(filter.TargetRemediationDate)
 	if err != nil {
-		return nil, NewResolverError("IssueMatchBaseResolver", "Bad Request - "+err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("IssueMatchBaseResolver"), "IssueMatch", appErrors.InvalidArgument, err))
 	}
 
 	f.TargetRemediationDate = trf
@@ -158,7 +144,7 @@ func IssueMatchBaseResolver(
 
 	issueMatches, err := app.ListIssueMatches(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("IssueMatchBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("IssueMatchBaseResolver"), "IssueMatch", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(issueMatches.Elements, func(result entity.IssueMatchResult) *model.IssueMatchEdge {

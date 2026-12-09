@@ -5,7 +5,6 @@ package baseResolver
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"time"
 
@@ -71,22 +70,6 @@ var (
 	VulnerabilityFilterService      string = "service"
 	VulnerabilityFilterRegion       string = "region"
 )
-
-type ResolverError struct {
-	resolver string
-	msg      string
-}
-
-func (re *ResolverError) Error() string {
-	return fmt.Sprintf("%s: %s", re.resolver, re.msg)
-}
-
-func NewResolverError(resolver string, msg string) *ResolverError {
-	return &ResolverError{
-		resolver: resolver,
-		msg:      msg,
-	}
-}
 
 func ParseCursor(cursor *string) (*int64, error) {
 	if cursor == nil {

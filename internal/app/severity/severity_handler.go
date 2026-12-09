@@ -11,6 +11,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/app/issue_variant"
 	"github.com/cloudoperators/heureka/internal/database"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
 )
@@ -30,18 +31,6 @@ func NewSeverityHandler(
 		eventRegistry:       handlerContext.EventReg,
 		issueVariantHandler: ivs,
 	}
-}
-
-type SeverityHandlerError struct {
-	message string
-}
-
-func NewSeverityHandlerError(message string) *SeverityHandlerError {
-	return &SeverityHandlerError{message: message}
-}
-
-func (e *SeverityHandlerError) Error() string {
-	return e.message
 }
 
 func (s *severityHandler) GetSeverity(ctx context.Context, filter *entity.SeverityFilter) (*entity.Severity, error) {
@@ -65,9 +54,7 @@ func (s *severityHandler) GetSeverity(ctx context.Context, filter *entity.Severi
 	if err != nil {
 		l.Error(err)
 
-		return nil, NewSeverityHandlerError(
-			"Internal error while returning effective issueVariants.",
-		)
+		return nil, appErrors.E(appErrors.CallerOp(), "Severity", appErrors.Internal, "error while returning effective issueVariants", err)
 	}
 
 	issueVariant := lo.MaxBy(

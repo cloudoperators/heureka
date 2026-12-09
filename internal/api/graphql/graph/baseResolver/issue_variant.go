@@ -9,6 +9,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/sirupsen/logrus"
 )
 
@@ -21,18 +22,12 @@ func SingleIssueVariantBaseResolver(
 		ctx,
 		"SingleIssueVariantBaseResolver",
 		parent,
-		NewResolverError(
-			"SingleIssueVariantBaseResolver",
-			"Bad Request - No parent provided",
-		),
-		NewResolverError(
-			"SingleIssueVariantBaseResolver",
-			"Internal Error - found multiple variants",
-		),
+		ToGraphQLError(appErrors.InvalidArgumentError("SingleIssueVariantBaseResolver", "IssueVariant", "No parent provided")),
+		ToGraphQLError(appErrors.E(appErrors.Op("SingleIssueVariantBaseResolver"), "IssueVariant", appErrors.Internal, "found multiple variants")),
 		func(ctx context.Context, ids []*int64) ([]entity.IssueVariantResult, error) {
 			variants, err := app.ListIssueVariants(ctx, &entity.IssueVariantFilter{Id: ids}, &entity.ListOptions{})
 			if err != nil {
-				return nil, NewResolverError("SingleIssueVariantBaseResolver", err.Error())
+				return nil, ToGraphQLError(appErrors.E(appErrors.Op("SingleIssueVariantBaseResolver"), "IssueVariant", appErrors.Internal, err))
 			}
 
 			return variants.Elements, nil
@@ -70,10 +65,7 @@ func IssueVariantBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("IssueVariantBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, NewResolverError(
-				"IssueVariantBaseResolver",
-				"Bad Request - Error while parsing propagated ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("IssueVariantBaseResolver", "IssueVariant", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -100,7 +92,7 @@ func IssueVariantBaseResolver(
 
 	variants, err := app.ListIssueVariants(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("IssueVariantBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("IssueVariantBaseResolver"), "IssueVariant", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(variants.Elements, func(result entity.IssueVariantResult) *model.IssueVariantEdge {
@@ -147,10 +139,7 @@ func EffectiveIssueVariantBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("EffectiveIssueVariantBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, NewResolverError(
-				"EffectiveIssueVariantBaseResolver",
-				"Bad Request - Error while parsing propagated ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("EffectiveIssueVariantBaseResolver", "IssueVariant", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -173,7 +162,7 @@ func EffectiveIssueVariantBaseResolver(
 
 	variants, err := app.ListEffectiveIssueVariants(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("EffectiveIssueVariantBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("EffectiveIssueVariantBaseResolver"), "IssueVariant", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(variants.Elements, func(result entity.IssueVariantResult) *model.IssueVariantEdge {

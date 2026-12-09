@@ -17,9 +17,7 @@ import (
 // Error construction stays with each caller: the (static) no-parent and
 // multiple-results errors are passed in, and the list closure returns its own
 // wrapped error. This keeps the per-resolver, client-observable error output
-// byte-identical while removing the duplicated skeleton. The two coexisting
-// error styles (NewResolverError vs ToGraphQLError) are therefore preserved
-// as-is; unifying them is the separate, gated error-consolidation step.
+// byte-identical while removing the duplicated skeleton.
 func singleNodeByChildIds[Elem any, Node any](
 	ctx context.Context,
 	resolverName string,

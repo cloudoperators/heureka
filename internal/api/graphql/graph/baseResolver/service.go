@@ -11,6 +11,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
@@ -25,18 +26,12 @@ func SingleServiceBaseResolver(
 		ctx,
 		"SingleServiceBaseResolver",
 		parent,
-		NewResolverError(
-			"SingleServiceBaseResolver",
-			"Bad Request - No parent provided",
-		),
-		NewResolverError(
-			"SingleServiceBaseResolver",
-			"Internal Error - found multiple services",
-		),
+		ToGraphQLError(appErrors.InvalidArgumentError("SingleServiceBaseResolver", "Service", "No parent provided")),
+		ToGraphQLError(appErrors.E(appErrors.Op("SingleServiceBaseResolver"), "Service", appErrors.Internal, "found multiple services")),
 		func(ctx context.Context, ids []*int64) ([]entity.ServiceResult, error) {
 			services, err := app.ListServices(ctx, &entity.ServiceFilter{Id: ids}, entity.NewListOptions())
 			if err != nil {
-				return nil, NewResolverError("SingleServiceBaseResolver", err.Error())
+				return nil, ToGraphQLError(appErrors.E(appErrors.Op("SingleServiceBaseResolver"), "Service", appErrors.Internal, err))
 			}
 
 			return services.Elements, nil
@@ -77,10 +72,7 @@ func ServiceBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("ServiceBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, NewResolverError(
-				"ServiceBaseResolver",
-				"Bad Request - Error while parsing propagated ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("ServiceBaseResolver", "Service", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -126,7 +118,7 @@ func ServiceBaseResolver(
 
 	services, err := app.ListServices(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("ServiceBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("ServiceBaseResolver"), "Service", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(services.Elements, func(result entity.ServiceResult) *model.ServiceEdge {
@@ -287,7 +279,7 @@ func ServiceBaseResolver(
 
 		severityCounts, err := IssueCountsBaseResolver(app, ctx, icFilter, nil)
 		if err != nil {
-			return nil, NewResolverError("ServiceBaseResolver", err.Error())
+			return nil, ToGraphQLError(appErrors.E(appErrors.Op("ServiceBaseResolver"), "Service", appErrors.Internal, err))
 		}
 
 		connection.IssueCounts = severityCounts
@@ -349,7 +341,7 @@ func ServiceFilterBaseResolver(
 
 	names, err := appCall(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("ServiceFilterBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("ServiceFilterBaseResolver"), "Service", appErrors.Internal, err))
 	}
 
 	return toFilterItem(names, filterDisplay), nil

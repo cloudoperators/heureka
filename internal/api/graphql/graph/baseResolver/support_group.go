@@ -9,6 +9,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/util"
 	"github.com/sirupsen/logrus"
 )
@@ -42,10 +43,7 @@ func SupportGroupBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("SupportGroupBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, NewResolverError(
-				"SupportGroupBaseResolver",
-				"Bad Request - Error while parsing propagated ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("SupportGroupBaseResolver", "SupportGroup", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -78,7 +76,7 @@ func SupportGroupBaseResolver(
 
 	supportGroups, err := app.ListSupportGroups(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("SupportGroupBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("SupportGroupBaseResolver"), "SupportGroup", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(supportGroups.Elements, func(result entity.SupportGroupResult) *model.SupportGroupEdge {
@@ -125,10 +123,7 @@ func SupportGroupCcrnBaseResolver(
 			logrus.WithField("Filter", filter).
 				Error("SupportGroupCcrnBaseResolver: Error while parsing 'UserIds'")
 
-			return nil, NewResolverError(
-				"SupportGroupCcrnBaseResolver",
-				"Bad Request - unable to parse 'UserIds'",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("SupportGroupCcrnBaseResolver", "SupportGroup", "unable to parse 'UserIds'"))
 		}
 	}
 
@@ -143,7 +138,7 @@ func SupportGroupCcrnBaseResolver(
 
 	names, err := app.ListSupportGroupCcrns(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("SupportGroupCcrnBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("SupportGroupCcrnBaseResolver"), "SupportGroup", appErrors.Internal, err))
 	}
 
 	return toFilterItem(names, &FilterDisplaySupportGroupCcrn), nil

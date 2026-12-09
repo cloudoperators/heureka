@@ -9,6 +9,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/api/graphql/graph/model"
 	"github.com/cloudoperators/heureka/internal/app"
 	"github.com/cloudoperators/heureka/internal/entity"
+	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
 )
@@ -45,10 +46,7 @@ func ImageVersionBaseResolver(
 			logrus.WithField("parent", parent).
 				Error("ImageVersionBaseResolver: Error while parsing propagated parent ID'")
 
-			return nil, NewResolverError(
-				"ImageVersionBaseResolver",
-				"Bad Request - Error while parsing propagated ID",
-			)
+			return nil, ToGraphQLError(appErrors.InvalidArgumentError("ImageVersionBaseResolver", "ImageVersion", "Error while parsing propagated ID"))
 		}
 
 		switch parent.ParentName {
@@ -96,7 +94,7 @@ func ImageVersionBaseResolver(
 
 	componentVersions, err := app.ListComponentVersions(ctx, f, opt)
 	if err != nil {
-		return nil, NewResolverError("ImageVersionBaseResolver", err.Error())
+		return nil, ToGraphQLError(appErrors.E(appErrors.Op("ImageVersionBaseResolver"), "ImageVersion", appErrors.Internal, err))
 	}
 
 	edges := buildEdges(componentVersions.Elements, func(result entity.ComponentVersionResult) *model.ImageVersionEdge {
@@ -131,7 +129,7 @@ func ImageVersionBaseResolver(
 
 		counts, err := app.GetIssueSeverityCounts(ctx, icFilter)
 		if err != nil {
-			return nil, NewResolverError("ImageVersionBaseResolver", err.Error())
+			return nil, ToGraphQLError(appErrors.E(appErrors.Op("ImageVersionBaseResolver"), "ImageVersion", appErrors.Internal, err))
 		}
 
 		var severityCounts model.SeverityCounts

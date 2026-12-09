@@ -26,7 +26,9 @@ func NewTokenAuthMethod(l *logrus.Logger, cfg *util.Config, resolve UserResolver
 		if resolve == nil {
 			l.Fatal("NewTokenAuthMethod: resolve is nil")
 		}
+
 		l.Info("Initializing Token auth")
+
 		return &TokenAuthMethod{logger: l, secret: []byte(cfg.AuthTokenSecret), resolve: resolve}
 	}
 
