@@ -529,6 +529,72 @@ var _ = Describe("When updating ComponentVersion", Label("app", "UpdateComponent
 		})
 	})
 
+	It("honors a caller-supplied isOutdated verdict for a non-semver running tag", func() {
+		db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{}, nil)
+		db.On("UpdateComponentVersion", componentVersion.ComponentVersion).Return(nil)
+
+		// Running tag is a floating "latest" (not semver), so the backend's own
+		// semver derivation cannot decide; the keppel scanner resolved the digest
+		// and supplies a definitive verdict, which must win.
+		outdated := true
+		componentVersion.Tag = "latest"
+		componentVersion.LatestVersion = nil
+		componentVersion.IsOutdated = &outdated
+
+		// Stored row carries no verdict, so only "honor supplied" can yield true.
+		stored := test.NewFakeComponentVersionResult()
+		stored.Id = componentVersion.Id
+		stored.Tag = "latest"
+		stored.LatestVersion = nil
+		stored.IsOutdated = nil
+
+		componenVersionService = cv.NewComponentVersionHandler(handlerContext)
+		filter.Id = []*int64{&componentVersion.Id}
+		db.On("GetComponentVersions", mock.Anything, filter, []entity.Order{}).
+			Return([]entity.ComponentVersionResult{stored}, nil)
+
+		_, err := componenVersionService.UpdateComponentVersion(
+			common.NewAdminContext(),
+			componentVersion.ComponentVersion,
+		)
+		Expect(err).To(BeNil(), "no error should be thrown")
+		Expect(componentVersion.IsOutdated).NotTo(BeNil())
+		Expect(*componentVersion.IsOutdated).To(BeTrue())
+	})
+
+	It("preserves the stored isOutdated on a sparse tag-only update", func() {
+		db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{}, nil)
+		db.On("UpdateComponentVersion", componentVersion.ComponentVersion).Return(nil)
+
+		// Sparse k8s-assets update: re-asserts a "latest" tag, supplies no verdict
+		// and no latestVersion. The semver derivation is nil, so the previously
+		// stored keppel verdict must be kept rather than reset to nil.
+		componentVersion.Tag = "latest"
+		componentVersion.LatestVersion = nil
+		componentVersion.IsOutdated = nil
+
+		storedOutdated := true
+		stored := test.NewFakeComponentVersionResult()
+		stored.Id = componentVersion.Id
+		stored.Tag = "latest"
+		stored.LatestVersion = nil
+		stored.IsOutdated = &storedOutdated
+
+		componenVersionService = cv.NewComponentVersionHandler(handlerContext)
+		filter.Id = []*int64{&componentVersion.Id}
+		db.On("GetComponentVersions", mock.Anything, filter, []entity.Order{}).
+			Return([]entity.ComponentVersionResult{stored}, nil)
+
+		_, err := componenVersionService.UpdateComponentVersion(
+			common.NewAdminContext(),
+			componentVersion.ComponentVersion,
+		)
+
+		Expect(err).To(BeNil(), "no error should be thrown")
+		Expect(componentVersion.IsOutdated).NotTo(BeNil())
+		Expect(*componentVersion.IsOutdated).To(BeTrue())
+	})
+
 	Context("when authz is enabled", func() {
 		BeforeEach(func() {
 			authEnabled := true

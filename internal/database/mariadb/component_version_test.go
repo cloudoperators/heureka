@@ -54,6 +54,53 @@ var _ = Describe("ComponentVersion", Label("database", "ComponentVersion"), func
 				seedCollection = seeder.SeedDbWithNFakeData(10)
 			})
 
+			Context("and fetching versions by component IDs", Label("GetVersionsByComponentIDs"), func() {
+				It("surfaces the stored is_outdated flag instead of always nil", func() {
+					componentIDs := make([]int64, 0, len(seedCollection.ComponentVersionRows))
+
+					seen := map[int64]bool{}
+
+					for _, row := range seedCollection.ComponentVersionRows {
+						if !seen[row.ComponentId.Int64] {
+							seen[row.ComponentId.Int64] = true
+							componentIDs = append(componentIDs, row.ComponentId.Int64)
+						}
+					}
+
+					versionsByComponent, err := db.GetVersionsByComponentIDs(
+						context.Background(), componentIDs, nil,
+					)
+
+					By("throwing no error", func() {
+						Expect(err).To(BeNil())
+					})
+
+					By("returning is_outdated matching the seeded rows", func() {
+						matched := 0
+
+						for _, versions := range versionsByComponent {
+							for _, v := range versions {
+								row, ok := seedCollection.GetComponentVersionById(v.Id)
+								if !ok {
+									continue
+								}
+
+								matched++
+
+								if row.IsOutdated.Valid {
+									Expect(v.IsOutdated).ToNot(BeNil())
+									Expect(*v.IsOutdated).To(Equal(row.IsOutdated.Bool))
+								} else {
+									Expect(v.IsOutdated).To(BeNil())
+								}
+							}
+						}
+
+						Expect(matched).To(BeNumerically(">", 0))
+					})
+				})
+			})
+
 			Context("and using no filter", func() {
 				It("can fetch the items correctly", func() {
 					res, err := db.GetComponentVersions(context.Background(), nil, nil)
@@ -405,6 +452,48 @@ var _ = Describe("ComponentVersion", Label("database", "ComponentVersion"), func
 					By("returning expected values for EndOfLife", func() {
 						for _, entry := range entries {
 							Expect(*entry.EndOfLife).To(BeTrue())
+						}
+					})
+				})
+
+				It("can filter by is outdated as true value", func() {
+					isOutdatedAsTrue := true
+
+					filter := &entity.ComponentVersionFilter{
+						IsOutdated: []*bool{&isOutdatedAsTrue},
+					}
+
+					entries, err := db.GetComponentVersions(context.Background(), filter, nil)
+
+					By("throwing no error", func() {
+						Expect(err).To(BeNil())
+					})
+
+					By("returning only outdated entries", func() {
+						for _, entry := range entries {
+							Expect(entry.IsOutdated).ToNot(BeNil())
+							Expect(*entry.IsOutdated).To(BeTrue())
+						}
+					})
+				})
+
+				It("can filter by is outdated as false value", func() {
+					isOutdatedAsFalse := false
+
+					filter := &entity.ComponentVersionFilter{
+						IsOutdated: []*bool{&isOutdatedAsFalse},
+					}
+
+					entries, err := db.GetComponentVersions(context.Background(), filter, nil)
+
+					By("throwing no error", func() {
+						Expect(err).To(BeNil())
+					})
+
+					By("returning only not-outdated entries", func() {
+						for _, entry := range entries {
+							Expect(entry.IsOutdated).ToNot(BeNil())
+							Expect(*entry.IsOutdated).To(BeFalse())
 						}
 					})
 				})

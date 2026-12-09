@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Khan/genqlient/graphql"
+	"github.com/Masterminds/semver/v3"
 	"github.com/cloudoperators/heureka/pkg/util"
 	"github.com/cloudoperators/heureka/scanners/keppel/client"
 	"github.com/cloudoperators/heureka/scanners/keppel/models"
@@ -425,4 +426,176 @@ func (p *Processor) CreateIssueVariant(
 	}).Info("IssueVariant created")
 
 	return issueVariant, nil
+}
+
+// HighestSemverTag returns the highest semantic-version tag name among the
+// given registry tags. Tags that do not parse as a semantic version (e.g.
+// floating tags like "latest" or digest-style tags) are ignored *here*: this
+// helper only computes the human-readable "latest version" string for the
+// semver case. Handling of "latest"/non-semver images lives in
+// ResolveVersionStatus, which falls back to the "latest" tag. It returns an
+// empty string when no tag parses as a semantic version.
+func HighestSemverTag(tags []models.Tag) string {
+	var highest *semver.Version
+	highestName := ""
+
+	for _, tag := range tags {
+		v, err := semver.NewVersion(tag.Name)
+		if err != nil {
+			continue
+		}
+		if highest == nil || v.GreaterThan(highest) {
+			highest = v
+			highestName = tag.Name
+		}
+	}
+
+	return highestName
+}
+
+// OutdatedFromSemver reports whether current is behind latest when both parse as
+// semantic versions. It returns nil when the comparison is not meaningful: when
+// either side is empty or does not parse as a semantic version (e.g. the running
+// digest carries no semver tag, or the registry publishes none). This mirrors the
+// backend's entity.IsVersionOutdated so the scanner only ever sends a definitive
+// verdict and leaves everything else for the backend to decide.
+func OutdatedFromSemver(current, latest string) *bool {
+	if current == "" || latest == "" {
+		return nil
+	}
+
+	currentVersion, err := semver.NewVersion(current)
+	if err != nil {
+		return nil
+	}
+
+	latestVersion, err := semver.NewVersion(latest)
+	if err != nil {
+		return nil
+	}
+
+	outdated := latestVersion.GreaterThan(currentVersion)
+	return &outdated
+}
+
+// OutdatedForDigest reports whether the running image identified by runningDigest
+// is behind the repository's highest semantic version. It resolves the running
+// digest to the highest semver tag its own manifest carries in the registry
+// listing — so a workload pinned to a floating tag (e.g. "latest") is still
+// compared by the semver its digest actually maps to — and compares that against
+// latestVersion. It returns nil when the digest is absent from the listing (e.g.
+// an untagged multi-arch child, a foreign registry, or a GC'd digest) or when the
+// comparison is not meaningful (see OutdatedFromSemver).
+func OutdatedForDigest(manifests []models.Manifest, runningDigest string, latestVersion string) *bool {
+	for i := range manifests {
+		if manifests[i].Digest == runningDigest {
+			return OutdatedFromSemver(HighestSemverTag(manifests[i].Tags), latestVersion)
+		}
+	}
+	return nil
+}
+
+// LatestTagDigest returns the digest of the manifest currently carrying the
+// "latest" tag, or an empty string when no manifest in the listing is tagged
+// "latest".
+func LatestTagDigest(manifests []models.Manifest) string {
+	for i := range manifests {
+		for _, t := range manifests[i].Tags {
+			if t.Name == "latest" {
+				return manifests[i].Digest
+			}
+		}
+	}
+	return ""
+}
+
+// VersionStatus is the result of comparing a running image against the registry:
+// the version string to display as "latest available" and whether the running
+// image is outdated (nil when not determinable).
+type VersionStatus struct {
+	LatestVersion string
+	IsOutdated    *bool
+}
+
+// ResolveVersionStatus decides, for a running image identified by runningDigest,
+// the latest available version to display and whether the running image is
+// outdated. It prefers semantic versioning and falls back to the "latest" tag:
+//
+//  1. Semver: compare the repository's highest semver tag against the running
+//     digest's own highest semver tag (so a workload on a floating tag whose
+//     digest also carries a semver is still compared by version).
+//  2. No-semver fallback: when the running image carries no comparable semver,
+//     compare the running digest against the digest currently tagged "latest".
+//     If they differ, the running image is reported outdated.
+//
+// NOTE: a digest is a content hash, so the fallback detects "different", not
+// strictly "newer": a "latest" tag re-pointed to an older image (a rollback
+// pushed as "latest"), or a multi-arch index-vs-child digest mismatch, yields a
+// false "outdated". This is a deliberate trade-off — semver plus the "latest" tag
+// cover the common cases without extra registry round-trips or build-time logic.
+//
+// IsOutdated is nil when neither path can decide (no comparable semver and no
+// "latest" tag); the scanner then omits it so the backend keeps its own
+// derivation.
+func ResolveVersionStatus(manifests []models.Manifest, runningDigest string) VersionStatus {
+	var allTags []models.Tag
+	for i := range manifests {
+		allTags = append(allTags, manifests[i].Tags...)
+	}
+	semverLatest := HighestSemverTag(allTags)
+
+	if verdict := OutdatedForDigest(manifests, runningDigest, semverLatest); verdict != nil {
+		return VersionStatus{LatestVersion: semverLatest, IsOutdated: verdict}
+	}
+
+	latestDigest := LatestTagDigest(manifests)
+	if latestDigest == "" {
+		return VersionStatus{LatestVersion: semverLatest}
+	}
+
+	outdated := latestDigest != runningDigest
+	status := VersionStatus{LatestVersion: semverLatest, IsOutdated: &outdated}
+	if outdated && semverLatest == "" {
+		// No semver anywhere to name the target, so report the "latest" digest.
+		status.LatestVersion = latestDigest
+	}
+	return status
+}
+
+// UpdateComponentVersionLatestVersion records the highest semantic-version tag
+// currently available in the registry for a ComponentVersion. endOfLife is
+// passed through because ComponentVersionInput.endOfLife has no omitempty and
+// would otherwise reset the stored flag to false. isOutdated is sent only when
+// the scanner could determine a definitive verdict (non-nil); a nil value is
+// omitted from the mutation so the backend keeps its own derivation.
+func (p *Processor) UpdateComponentVersionLatestVersion(
+	ctx context.Context,
+	componentVersionId string,
+	latestVersion string,
+	isOutdated *bool,
+	endOfLife bool,
+) error {
+	_, err := client.UpdateComponentVersion(
+		ctx,
+		*p.Client,
+		componentVersionId,
+		&client.ComponentVersionInput{
+			LatestVersion: &latestVersion,
+			IsOutdated:    isOutdated,
+			EndOfLife:     endOfLife,
+		},
+	)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"componentVersionId": componentVersionId,
+			"latestVersion":      latestVersion,
+		}).WithError(err).Error("Could not update ComponentVersion latest version")
+		return err
+	}
+
+	log.WithFields(log.Fields{
+		"componentVersionId": componentVersionId,
+		"latestVersion":      latestVersion,
+	}).Info("Updated ComponentVersion latest version")
+	return nil
 }
