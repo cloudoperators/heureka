@@ -17,10 +17,11 @@ import (
 // backed up by a JSON round-trip check.
 func TestDefaultsRoundTrip(t *testing.T) {
 	cases := map[string]any{
-		"accounts":     accountsResponse(),
-		"repositories": repositoriesResponse(),
-		"manifest":     manifestResponse(),
-		"trivy_report": trivyResponse(),
+		"accounts":      accountsResponse(),
+		"repositories":  repositoriesResponse(),
+		"manifest":      manifestResponse(),
+		"manifest_list": manifestListResponse(),
+		"trivy_report":  trivyResponse(),
 	}
 	for name, v := range cases {
 		b, err := json.Marshal(v)
@@ -50,10 +51,11 @@ func TestDefaultsRoundTrip(t *testing.T) {
 // regenerated with `make keppel-mock-record`.
 func TestFixturesFitModels(t *testing.T) {
 	targets := map[string]func([]byte) error{
-		"accounts":     func(b []byte) error { return json.Unmarshal(b, &models.AccountResponse{}) },
-		"repositories": func(b []byte) error { return json.Unmarshal(b, &models.RepositoryResponse{}) },
-		"manifest":     func(b []byte) error { return json.Unmarshal(b, &models.ManifestResponse{}) },
-		"trivy_report": func(b []byte) error { return json.Unmarshal(b, &models.TrivyReport{}) },
+		"accounts":      func(b []byte) error { return json.Unmarshal(b, &models.AccountResponse{}) },
+		"repositories":  func(b []byte) error { return json.Unmarshal(b, &models.RepositoryResponse{}) },
+		"manifest":      func(b []byte) error { return json.Unmarshal(b, &models.ManifestResponse{}) },
+		"manifest_list": func(b []byte) error { return json.Unmarshal(b, &models.ManifestResponse{}) },
+		"trivy_report":  func(b []byte) error { return json.Unmarshal(b, &models.TrivyReport{}) },
 	}
 	for name, fit := range targets {
 		path := filepath.Join(fixturesDir, name+".json")

@@ -119,5 +119,65 @@ var _ = Describe("ListManifests + OutdatedForDigest integration", func() {
 		// Untagged child digest and absent digest are both "unknown".
 		Expect(processor.OutdatedForDigest(manifests, "sha256:untagged", latestVersion)).To(BeNil())
 		Expect(processor.OutdatedForDigest(manifests, "sha256:absent", latestVersion)).To(BeNil())
+
+		// ResolveVersionStatus (what main.go actually calls) over the same fetch.
+		st := processor.ResolveVersionStatus(manifests, "sha256:index")
+		Expect(st.LatestVersion).To(Equal("2.3.1"))
+		Expect(st.IsOutdated).NotTo(BeNil())
+		Expect(*st.IsOutdated).To(BeTrue())
+	})
+})
+
+// A pure-no-semver repo: the listing carries only a floating "latest" tag, so the
+// scanner must fall back to comparing the running digest against the latest-tagged
+// digest (and report the latest digest as the available version).
+var _ = Describe("ResolveVersionStatus over a no-semver listing", func() {
+	var (
+		server      *httptest.Server
+		testScanner *scanner.Scanner
+	)
+
+	BeforeEach(func() {
+		resp := models.ManifestResponse{
+			Truncated: false,
+			Manifests: []models.Manifest{
+				{Digest: "sha256:current", Tags: []models.Tag{{Name: "latest"}}},
+				{Digest: "sha256:old", Tags: []models.Tag{{Name: "stable"}}},
+			},
+		}
+		server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.HasSuffix(r.URL.Path, "_manifests") {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(resp)
+		}))
+		testScanner = &scanner.Scanner{
+			KeppelBaseUrl:    server.URL,
+			AuthToken:        "test-token",
+			HTTPClient:       server.Client(),
+			RateLimiter:      rate.NewLimiter(rate.Inf, 1),
+			TrivyRateLimiter: rate.NewLimiter(rate.Inf, 1),
+		}
+	})
+
+	AfterEach(func() { server.Close() })
+
+	It("flags a no-semver workload whose digest differs from the latest tag", func() {
+		manifests, err := testScanner.ListManifests("acc", "repo")
+		Expect(err).To(BeNil())
+
+		// Running an old digest while "latest" points elsewhere → outdated, and the
+		// latest digest is reported as the available version (no semver to name it).
+		st := processor.ResolveVersionStatus(manifests, "sha256:old")
+		Expect(st.IsOutdated).NotTo(BeNil())
+		Expect(*st.IsOutdated).To(BeTrue())
+		Expect(st.LatestVersion).To(Equal("sha256:current"))
+
+		// Running the current latest digest → up to date.
+		stCurrent := processor.ResolveVersionStatus(manifests, "sha256:current")
+		Expect(stCurrent.IsOutdated).NotTo(BeNil())
+		Expect(*stCurrent.IsOutdated).To(BeFalse())
 	})
 })

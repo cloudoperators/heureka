@@ -124,3 +124,74 @@ var _ = Describe("OutdatedForDigest", func() {
 			"sha256:index", "", nil),
 	)
 })
+
+var _ = Describe("LatestTagDigest", func() {
+	It("returns the digest of the manifest tagged latest", func() {
+		manifests := []models.Manifest{
+			{Digest: "sha256:a", Tags: []models.Tag{{Name: "1.0.0"}}},
+			{Digest: "sha256:b", Tags: []models.Tag{{Name: "stable"}, {Name: "latest"}}},
+		}
+		Expect(processor.LatestTagDigest(manifests)).To(Equal("sha256:b"))
+	})
+
+	It("returns empty when no manifest is tagged latest", func() {
+		manifests := []models.Manifest{
+			{Digest: "sha256:a", Tags: []models.Tag{{Name: "1.0.0"}}},
+			{Digest: "sha256:b", Tags: []models.Tag{{Name: "stable"}}},
+		}
+		Expect(processor.LatestTagDigest(manifests)).To(Equal(""))
+	})
+})
+
+var _ = Describe("ResolveVersionStatus", func() {
+	expectOutdated := func(st processor.VersionStatus, wantVersion string, wantOutdated *bool) {
+		Expect(st.LatestVersion).To(Equal(wantVersion))
+		if wantOutdated == nil {
+			Expect(st.IsOutdated).To(BeNil())
+		} else {
+			Expect(st.IsOutdated).NotTo(BeNil())
+			Expect(*st.IsOutdated).To(Equal(*wantOutdated))
+		}
+	}
+
+	Context("semver path (running digest carries a semver tag)", func() {
+		manifests := []models.Manifest{
+			{Digest: "sha256:run", Tags: []models.Tag{{Name: "latest"}, {Name: "1.2.3"}}},
+			{Digest: "sha256:newest", Tags: []models.Tag{{Name: "2.3.1"}}},
+		}
+		It("reports the highest semver as the version and compares by semver", func() {
+			expectOutdated(processor.ResolveVersionStatus(manifests, "sha256:run"), "2.3.1", boolPtr(true))
+		})
+	})
+
+	Context("no-semver fallback (digest-diff against the latest tag)", func() {
+		// No semver anywhere: running digest tagged only a floating/word tag.
+		manifests := []models.Manifest{
+			{Digest: "sha256:run", Tags: []models.Tag{{Name: "stable"}}},
+			{Digest: "sha256:latest", Tags: []models.Tag{{Name: "latest"}}},
+		}
+		It("flags outdated and reports the latest digest when it differs", func() {
+			expectOutdated(processor.ResolveVersionStatus(manifests, "sha256:run"), "sha256:latest", boolPtr(true))
+		})
+		It("reports up to date when the running digest is the latest", func() {
+			expectOutdated(processor.ResolveVersionStatus(manifests, "sha256:latest"), "", boolPtr(false))
+		})
+		It("is nil (unknown) when there is no latest tag", func() {
+			noLatest := []models.Manifest{
+				{Digest: "sha256:run", Tags: []models.Tag{{Name: "stable"}}},
+				{Digest: "sha256:other", Tags: []models.Tag{{Name: "edge"}}},
+			}
+			expectOutdated(processor.ResolveVersionStatus(noLatest, "sha256:run"), "", nil)
+		})
+	})
+
+	Context("repo publishes semver but the running image carries none", func() {
+		// Running an old/untagged digest; repo has semver and a latest tag.
+		manifests := []models.Manifest{
+			{Digest: "sha256:latest", Tags: []models.Tag{{Name: "latest"}, {Name: "2.3.1"}}},
+		}
+		It("prefers the semver string over the raw digest when outdated", func() {
+			expectOutdated(processor.ResolveVersionStatus(manifests, "sha256:old"), "2.3.1", boolPtr(true))
+		})
+	})
+})
