@@ -4,9 +4,11 @@
 package openfga
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -27,14 +29,19 @@ type Authz struct {
 
 // Creates new Authorization implement using OpenFGA
 func NewAuthz(l *logrus.Logger, cfg *util.Config) Authorization {
-	fgaClient, err := client.NewSdkClient(&client.ClientConfiguration{
-		ApiUrl: cfg.AuthzOpenFgaApiUrl,
-		Credentials: &credentials.Credentials{
+	creds := &credentials.Credentials{Method: credentials.CredentialsMethodNone}
+	if cfg.AuthzOpenFgaApiToken != "" {
+		creds = &credentials.Credentials{
 			Method: credentials.CredentialsMethodApiToken,
 			Config: &credentials.Config{
 				ApiToken: cfg.AuthzOpenFgaApiToken,
 			},
-		},
+		}
+	}
+
+	fgaClient, err := client.NewSdkClient(&client.ClientConfiguration{
+		ApiUrl:      cfg.AuthzOpenFgaApiUrl,
+		Credentials: creds,
 	})
 	if err != nil {
 		l.Error("Could not initialize OpenFGA client: ", err)
@@ -66,33 +73,13 @@ func NewAuthz(l *logrus.Logger, cfg *util.Config) Authorization {
 		return nil
 	}
 
-	// Check if the model already exists, otherwise create it
-	modelId, err := checkModel(fgaClient, storeId)
+	// Ensure the model is current: write a new version if the local file differs from the store.
+	modelId, err := ensureCurrentModel(fgaClient, cfg.AuthzModelFilePath)
 	if err != nil {
-		l.Error("Could not list OpenFGA models: ", err)
+		l.Error("Could not ensure OpenFGA authorization model is current: ", err)
 		return nil
 	}
 
-	if modelId == "" {
-		// model does not exist, create it
-		// Create the authorization model request from the model file
-		modelRequest, err := getAuthModelRequestFromFile(cfg.AuthzModelFilePath)
-		if err != nil {
-			l.Error("Could not parse OpenFGA model file: ", err)
-			return nil
-		}
-
-		// Create the authorization model
-		modelResponse, err := fgaClient.WriteAuthorizationModel(context.Background()).
-			Body(*modelRequest).
-			Execute()
-		if err != nil {
-			l.Error("Could not create OpenFGA authorization model: ", err)
-			return nil
-		}
-
-		modelId = modelResponse.AuthorizationModelId
-	}
 	// update the modelId of the current instance
 	if err := fgaClient.SetAuthorizationModelId(modelId); err != nil {
 		l.Error("Could not update authorization model: ", err)
@@ -129,6 +116,63 @@ func getAuthModelRequestFromFile(
 	return &modelRequest, nil
 }
 
+// ensureCurrentModel compares the local model file against the latest model in the OpenFGA
+// store. It writes a new model version when they differ (or when no model exists yet) and
+// returns the ID of the active model.
+//
+// If modelFilePath is empty, the currently stored model is used as-is.
+func ensureCurrentModel(fgaClient *client.OpenFgaClient, modelFilePath string) (string, error) {
+	resp, err := fgaClient.ReadLatestAuthorizationModel(context.Background()).Execute()
+	if err != nil {
+		return "", fmt.Errorf("read latest model from store: %w", err)
+	}
+
+	storedModel := resp.GetAuthorizationModel()
+
+	if modelFilePath == "" {
+		if storedModel.Id == "" {
+			return "", fmt.Errorf("no model file configured and no authorization model exists in store")
+		}
+		return storedModel.Id, nil
+	}
+
+	localRequest, err := getAuthModelRequestFromFile(modelFilePath)
+	if err != nil {
+		return "", fmt.Errorf("parse local model file: %w", err)
+	}
+
+	if storedModel.Id != "" {
+		localJSON, err := json.Marshal(localRequest)
+		if err != nil {
+			return "", fmt.Errorf("marshal local model: %w", err)
+		}
+
+		storedAsRequest := client.ClientWriteAuthorizationModelRequest{
+			SchemaVersion:   storedModel.SchemaVersion,
+			TypeDefinitions: storedModel.TypeDefinitions,
+			Conditions:      storedModel.Conditions,
+		}
+		storedJSON, err := json.Marshal(storedAsRequest)
+		if err != nil {
+			return "", fmt.Errorf("marshal stored model: %w", err)
+		}
+
+		if bytes.Equal(localJSON, storedJSON) {
+			return storedModel.Id, nil
+		}
+	}
+
+	// If there's no model or model differs, write the new version.
+	modelResponse, err := fgaClient.WriteAuthorizationModel(context.Background()).
+		Body(*localRequest).
+		Execute()
+	if err != nil {
+		return "", fmt.Errorf("write authorization model: %w", err)
+	}
+
+	return modelResponse.AuthorizationModelId, nil
+}
+
 // checkStore checks if a store with the given name exists in OpenFGA.
 func checkStore(fgaClient *client.OpenFgaClient, storeName string) (string, error) {
 	storesResponse, err := fgaClient.ListStores(context.Background()).Execute()
@@ -140,22 +184,6 @@ func checkStore(fgaClient *client.OpenFgaClient, storeName string) (string, erro
 		if s.Name == storeName {
 			return s.Id, nil
 		}
-	}
-
-	return "", nil
-}
-
-// checkModel checks if an authorization model exists in OpenFGA for the given store.
-func checkModel(fgaClient *client.OpenFgaClient, storeId string) (string, error) {
-	modelsResponse, err := fgaClient.ReadAuthorizationModels(context.Background()).Options(
-		client.ClientReadAuthorizationModelsOptions{StoreId: &storeId},
-	).Execute()
-	if err != nil {
-		return "", err
-	}
-
-	if len(modelsResponse.AuthorizationModels) > 0 {
-		return modelsResponse.AuthorizationModels[0].Id, nil
 	}
 
 	return "", nil
@@ -404,36 +432,38 @@ func (a *Authz) RemoveAllRelations() error {
 	}
 
 	ctx := context.Background()
-	options := client.ClientWriteOptions{
+	writeOptions := client.ClientWriteOptions{
 		Conflict: client.ClientWriteConflictOptions{
 			OnMissingDeletes: client.CLIENT_WRITE_REQUEST_ON_MISSING_DELETES_IGNORE,
 		},
 	}
 
-	resp, err := a.client.Read(ctx).Body(client.ClientReadRequest{}).Execute()
-	if err != nil {
-		return err
-	}
+	for {
+		resp, err := a.client.Read(ctx).Body(client.ClientReadRequest{}).Execute()
+		if err != nil {
+			return err
+		}
 
-	if len(resp.Tuples) == 0 {
-		return nil
-	}
+		if len(resp.Tuples) == 0 {
+			break
+		}
 
-	deletes := make([]client.ClientTupleKeyWithoutCondition, 0, len(resp.Tuples))
-	for _, t := range resp.Tuples {
-		deletes = append(deletes, client.ClientTupleKeyWithoutCondition{
-			User:     t.Key.User,
-			Relation: t.Key.Relation,
-			Object:   t.Key.Object,
-		})
-	}
+		deletes := make([]client.ClientTupleKeyWithoutCondition, 0, len(resp.Tuples))
+		for _, t := range resp.Tuples {
+			deletes = append(deletes, client.ClientTupleKeyWithoutCondition{
+				User:     t.Key.User,
+				Relation: t.Key.Relation,
+				Object:   t.Key.Object,
+			})
+		}
 
-	_, err = a.client.Write(ctx).
-		Body(client.ClientWriteRequest{Deletes: deletes}).
-		Options(options).
-		Execute()
-	if err != nil {
-		return err
+		_, err = a.client.Write(ctx).
+			Body(client.ClientWriteRequest{Deletes: deletes}).
+			Options(writeOptions).
+			Execute()
+		if err != nil {
+			return err
+		}
 	}
 
 	return nil

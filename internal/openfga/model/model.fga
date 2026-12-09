@@ -6,6 +6,13 @@ schema 1.1
 
 type user
 
+
+# Openfga and Heureka, based on this model, rely on pre-loaded user tuples that are
+# related to the "system" role which each entity should contain.
+
+# This "system" role is the grouping of scanner users which authz gates will check 
+# against to see if a particular scanner user has can_view or can_write permissions
+
 # New role type for grouping users
 type role
 relations
@@ -29,7 +36,7 @@ relations
 type service
 relations
     # Operations
-    define can_view: [user] or member or owner or admin from role or component_scanner from role or issue_scanner from role
+    define can_view: [user] or can_write or member or owner or admin from role or component_scanner from role or issue_scanner from role
     define can_write: [user] or member or owner or admin from role
 
     # Roles
@@ -43,7 +50,7 @@ relations
 type component_instance
 relations
     #Operations
-    define can_view: [user] or owner_from_related_service or member_from_related_service or admin from role or component_scanner from role or issue_scanner from role
+    define can_view: [user] or can_write or owner_from_related_service or member_from_related_service or admin from role or component_scanner from role or issue_scanner from role
     define can_write: [user] or admin from role or component_scanner from role
 
     #Roles 
@@ -57,7 +64,7 @@ relations
 type component_version
 relations
     # Operations
-    define can_view: [user] or owner_from_related_service or member_from_related_service or admin from role or component_scanner from role or issue_scanner from role
+    define can_view: [user] or can_write or owner_from_related_service or member_from_related_service or admin from role or component_scanner from role or issue_scanner from role
     define can_write: [user] or admin from role or component_scanner from role or issue_scanner from role
 
     # Roles
@@ -70,7 +77,7 @@ relations
 
 type issue_match
 relations
-    define can_view: [user] or owner_from_related_service or member_from_related_service or admin from role or component_scanner from role or issue_scanner from role
+    define can_view: [user] or can_write or owner_from_related_service or member_from_related_service or admin from role or component_scanner from role or issue_scanner from role
     define can_write: [user] or admin from role
 
     define member_from_related_service: member_from_related_service from component_instance
@@ -83,7 +90,7 @@ relations
 type component
 relations
     # Operations
-    define can_view: [user] or admin from role or component_scanner from role or issue_scanner from role or owner_from_related_service or member_from_related_service
+    define can_view: [user] or can_write or admin from role or component_scanner from role or issue_scanner from role or owner_from_related_service or member_from_related_service
     define can_write: [user] or admin from role or owner_from_related_service
 
     # Relations
@@ -92,4 +99,36 @@ relations
 
     # Relations
     define component_version: [component_version]
+    define role: [role]
+
+type issue_repository
+relations
+    # Operations
+    define can_view: [user] or can_write or admin from role or component_scanner from role or issue_scanner from role
+    define can_write: [user] or admin from role
+
+    # Relations
+    define role: [role]
+
+type issue_variant
+relations
+    # Operations
+    define can_view: [user] or can_write or can_view_from_repository or admin from role or component_scanner from role or issue_scanner from role
+    define can_write: [user] or can_write_from_repository or admin from role
+
+    # Roles
+    define can_view_from_repository: can_view from issue_repository
+    define can_write_from_repository: can_write from issue_repository
+
+    # Relations
+    define issue_repository: [issue_repository]
+    define role: [role]
+
+type issue
+relations
+    # Operations
+    define can_view: [user] or can_write or admin from role or component_scanner from role or issue_scanner from role
+    define can_write: [user] or admin from role
+
+    # Relations
     define role: [role]
