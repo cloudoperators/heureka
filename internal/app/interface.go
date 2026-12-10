@@ -15,6 +15,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/app/issue_repository"
 	"github.com/cloudoperators/heureka/internal/app/issue_variant"
 	"github.com/cloudoperators/heureka/internal/app/patch"
+	"github.com/cloudoperators/heureka/internal/app/recommendation"
 	"github.com/cloudoperators/heureka/internal/app/remediation"
 	"github.com/cloudoperators/heureka/internal/app/scanner_run"
 	"github.com/cloudoperators/heureka/internal/app/service"
@@ -42,6 +43,7 @@ type Heureka interface {
 	patch.PatchHandler
 	comment.CommentHandler
 	siem_alert.SIEMAlertHandler
+	recommendation.RecommendationHandler
 
 	// Cross-domain logic (implemented on *HeurekaApp).
 	CreateRemediationFromInput(context.Context, remediation.RemediationCreateInput) (*entity.Remediation, error)

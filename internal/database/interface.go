@@ -24,6 +24,8 @@ type Database interface {
 	RemoveComponentVersionFromIssue(int64, int64) error
 	GetIssueNames(context.Context, *entity.IssueFilter) ([]string, error)
 	GetIssueTrend(context.Context, entity.IssueTrendFilter) (*entity.IssueTrend, error)
+	GetSystemicCVERecommendations(context.Context, entity.RecommendationFilter) ([]entity.SystemicCVEAggregate, error)
+	GetComponentUpgradeTarget(ctx context.Context, componentId int64, issueId int64) (entity.ComponentUpgradeTarget, error)
 
 	GetServiceIssueVariants(
 		context.Context,
