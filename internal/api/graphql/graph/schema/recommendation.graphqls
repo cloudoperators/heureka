@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 SAP SE or an SAP affiliate company and Greenhouse contributors
+# SPDX-License-Identifier: Apache-2.0
+
+enum RecommendationKind {
+    SYSTEMIC_CVE
+    COMPONENT_UPGRADE
+}
+
+# How confident we are that upgrading to the suggested version resolves the CVE, based on scan data
+# for the candidate (newer) version.
+enum RecommendationFixStatus {
+    FIXED_IN_LATEST     # a newer version is scanned and does NOT carry the CVE — provable fix
+    PRESENT_IN_LATEST   # a newer version is scanned but STILL carries the CVE
+    UNSCANNED_LATEST    # a newer version exists but has no scan data yet — advisory
+    NO_NEWER            # no newer version is known for the shared image
+}
+
+# A Recommendation is a derived, read-time insight: a detected cross-fleet pattern plus the single
+# highest-leverage action that resolves it. Flat + kind-tagged; kind-specific fields are nullable.
+type Recommendation {
+    id: ID!
+    kind: RecommendationKind!
+    title: String!
+    description: String!
+    action: String!
+    score: Float!
+    maxSeverity: SeverityValues!
+    counts: SeverityCounts!
+    affectedServicesCount: Int!
+    fixStatus: RecommendationFixStatus!
+
+    # the shared image the operator updates (populated for both kinds)
+    componentId: ID
+    componentCcrn: String
+    suggestedVersionId: ID
+    suggestedTag: String
+
+    # SYSTEMIC_CVE only
+    issueId: ID
+    cveName: String
+    affectedRegions: [String!]
+
+    # COMPONENT_UPGRADE only (phase 2)
+    currentVersionId: ID
+    currentTag: String
+    fixedVulnerabilitiesCount: Int
+}
+
+type RecommendationList {
+    recommendations: [Recommendation!]!
+    totalCount: Int!
+}
+
+input RecommendationFilter {
+    kind: [RecommendationKind!]
+    serviceCcrn: [String!]
+    supportGroupCcrn: [String!]
+    region: [String!]
+    minAffectedServices: Int
+    minFixedVulnerabilities: Int
+    limit: Int
+}

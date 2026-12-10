@@ -5,6 +5,7 @@ package mariadb
 
 import (
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/cloudoperators/heureka/internal/entity"
@@ -248,7 +249,8 @@ type DatabaseRow interface {
 		RowComposite |
 		PatchRow |
 		CommentRow |
-		IssueTrendBucketRow
+		IssueTrendBucketRow |
+		SystemicCVEAggregateRow
 }
 
 type RatingCount struct {
@@ -1414,5 +1416,46 @@ func (r *IssueTrendBucketRow) AsIssueTrendBucket() entity.IssueTrendBucket {
 		None:       GetInt64Value(r.None),
 		Total:      GetInt64Value(r.Total),
 		Remediated: GetInt64Value(r.Remediated),
+	}
+}
+
+type SystemicCVEAggregateRow struct {
+	IssueId          sql.NullInt64  `db:"issue_id"`
+	CveName          sql.NullString `db:"cve"`
+	ComponentId      sql.NullInt64  `db:"component_id"`
+	ComponentCCRN    sql.NullString `db:"component_ccrn"`
+	MaxSeverity      sql.NullString `db:"max_severity"`
+	AffectedServices sql.NullInt64  `db:"affected_services"`
+	AffectedRegions  sql.NullString `db:"affected_regions"`
+	Critical         sql.NullInt64  `db:"critical_count"`
+	High             sql.NullInt64  `db:"high_count"`
+	Medium           sql.NullInt64  `db:"medium_count"`
+	Low              sql.NullInt64  `db:"low_count"`
+	None             sql.NullInt64  `db:"none_count"`
+	Total            sql.NullInt64  `db:"total_count"`
+}
+
+func (r *SystemicCVEAggregateRow) AsSystemicCVEAggregate() entity.SystemicCVEAggregate {
+	var regions []string
+	if r.AffectedRegions.Valid && r.AffectedRegions.String != "" {
+		regions = strings.Split(r.AffectedRegions.String, ",")
+	}
+
+	return entity.SystemicCVEAggregate{
+		IssueId:               GetInt64Value(r.IssueId),
+		CveName:               GetStringValue(r.CveName),
+		ComponentId:           GetInt64Value(r.ComponentId),
+		ComponentCCRN:         GetStringValue(r.ComponentCCRN),
+		MaxSeverity:           GetStringValue(r.MaxSeverity),
+		AffectedServicesCount: GetInt64Value(r.AffectedServices),
+		AffectedRegions:       regions,
+		Counts: entity.IssueSeverityCounts{
+			Critical: GetInt64Value(r.Critical),
+			High:     GetInt64Value(r.High),
+			Medium:   GetInt64Value(r.Medium),
+			Low:      GetInt64Value(r.Low),
+			None:     GetInt64Value(r.None),
+			Total:    GetInt64Value(r.Total),
+		},
 	}
 }
