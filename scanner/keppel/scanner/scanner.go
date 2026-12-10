@@ -34,19 +34,20 @@ type ImageInfo struct {
 }
 
 type Scanner struct {
-	KeppelBaseUrl      string
-	KeppelFQDN         string
-	KeppelFQDNAliases  []string
-	IdentityEndpoint   string
-	Username           string
-	UserDomain         string
-	Password           string
-	AuthToken          string
-	Domain             string
-	Project            string
-	HTTPClient         *http.Client
-	RateLimiter        *rate.Limiter
-	TrivyRateLimiter   *rate.Limiter
+	KeppelBaseUrl         string
+	KeppelFQDN            string
+	KeppelFQDNAliases     []string
+	IdentityEndpoint      string
+	Username              string
+	UserDomain            string
+	Password              string
+	AuthToken             string
+	Domain                string
+	Project               string
+	HTTPClient            *http.Client
+	RateLimiter           *rate.Limiter
+	TrivyRateLimiter      *rate.Limiter
+	ScanCandidateVersions bool
 }
 
 func (i ImageInfo) FullRepository() string {
@@ -76,18 +77,19 @@ func NewScanner(cfg Config) *Scanner {
 	trivyRl := rate.NewLimiter(rate.Limit(cfg.TrivyRateLimit), cfg.TrivyRateBurst)
 
 	return &Scanner{
-		KeppelBaseUrl:     cfg.KeppelBaseUrl(),
-		KeppelFQDN:        cfg.KeppelFQDN,
-		KeppelFQDNAliases: cfg.KeppelFQDNAliases,
-		Username:          cfg.KeppelUsername,
-		Password:          cfg.KeppelPassword,
-		Domain:            cfg.Domain,
-		UserDomain:        cfg.KeppelUserDomain,
-		Project:           cfg.Project,
-		IdentityEndpoint:  cfg.IdentityEndpoint,
-		HTTPClient:        &http.Client{Transport: rt},
-		RateLimiter:       rl,
-		TrivyRateLimiter:  trivyRl,
+		KeppelBaseUrl:         cfg.KeppelBaseUrl(),
+		KeppelFQDN:            cfg.KeppelFQDN,
+		KeppelFQDNAliases:     cfg.KeppelFQDNAliases,
+		Username:              cfg.KeppelUsername,
+		Password:              cfg.KeppelPassword,
+		Domain:                cfg.Domain,
+		UserDomain:            cfg.KeppelUserDomain,
+		Project:               cfg.Project,
+		IdentityEndpoint:      cfg.IdentityEndpoint,
+		HTTPClient:            &http.Client{Transport: rt},
+		RateLimiter:           rl,
+		TrivyRateLimiter:      trivyRl,
+		ScanCandidateVersions: cfg.ScanCandidateVersions,
 	}
 }
 

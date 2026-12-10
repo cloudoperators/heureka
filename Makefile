@@ -250,6 +250,7 @@ scan-keppel-local:
 		KEPPEL_USERNAME=dummy KEPPEL_PASSWORD=dummy KEPPEL_USER_DOMAIN=dummy \
 		KEPPEL_DOMAIN=dummy KEPPEL_PROJECT=dummy \
 		HEUREKA_URL=http://localhost/query \
+		SCAN_CANDIDATE_VERSIONS=true \
 		LOG_LEVEL=debug \
 		go run .
 
