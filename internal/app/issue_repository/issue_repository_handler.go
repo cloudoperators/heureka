@@ -9,17 +9,18 @@ import (
 	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 )
 
 type issueRepositoryHandler struct {
-	common.BaseHandler[entity.IssueRepositoryResult, *entity.IssueRepositoryFilter]
+	common.BaseHandler[*entity.IssueRepository, entity.IssueRepositoryResult, *entity.IssueRepositoryFilter]
 }
 
 func NewIssueRepositoryHandler(handlerContext common.HandlerContext) IssueRepositoryHandler {
 	return &issueRepositoryHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.IssueRepositoryResult, *entity.IssueRepositoryFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.IssueRepository, entity.IssueRepositoryResult, *entity.IssueRepositoryFilter]{
 			Op:           appErrors.Op("issueRepositoryHandler"),
 			Entity:       "IssueRepositories",
 			CursorEntity: "IssueRepositoryCursors",
@@ -31,7 +32,7 @@ func NewIssueRepositoryHandler(handlerContext common.HandlerContext) IssueReposi
 				return &ListIssueRepositoriesEvent{Filter: f, Options: o, Results: r}
 			},
 			DeleteFn:      handlerContext.DB.DeleteIssueRepository,
-			DeleteEventFn: func(id int64) any { return &DeleteIssueRepositoryEvent{IssueRepositoryID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteIssueRepositoryEvent{IssueRepositoryID: id} },
 		}),
 	}
 }
@@ -41,7 +42,7 @@ func (ir *issueRepositoryHandler) ListIssueRepositories(
 	filter *entity.IssueRepositoryFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.IssueRepositoryResult], error) {
-	return ir.List(ctx, appErrors.CallerOp(), filter, options)
+	return ir.List(ctx, filter, options)
 }
 
 func (ir *issueRepositoryHandler) CreateIssueRepository(
@@ -52,12 +53,12 @@ func (ir *issueRepositoryHandler) CreateIssueRepository(
 
 	var err error
 
-	issueRepository.BaseIssueRepository.CreatedBy, err = common.GetCurrentUserId(ctx, ir.DB())
+	issueRepository.CreatedBy, err = common.GetCurrentUserId(ctx, ir.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "IssueRepository", "", err)
 	}
 
-	issueRepository.BaseIssueRepository.UpdatedBy = issueRepository.BaseIssueRepository.CreatedBy
+	issueRepository.UpdatedBy = issueRepository.CreatedBy
 
 	existing, err := ir.ListIssueRepositories(
 		ctx,
@@ -91,7 +92,7 @@ func (ir *issueRepositoryHandler) UpdateIssueRepository(
 
 	var err error
 
-	issueRepository.BaseIssueRepository.UpdatedBy, err = common.GetCurrentUserId(ctx, ir.DB())
+	issueRepository.UpdatedBy, err = common.GetCurrentUserId(ctx, ir.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "IssueRepository", id, err)
 	}

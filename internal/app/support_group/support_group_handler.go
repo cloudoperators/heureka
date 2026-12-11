@@ -9,18 +9,19 @@ import (
 	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
 )
 
 type supportGroupHandler struct {
-	common.BaseHandler[entity.SupportGroupResult, *entity.SupportGroupFilter]
+	common.BaseHandler[*entity.SupportGroup, entity.SupportGroupResult, *entity.SupportGroupFilter]
 }
 
 func NewSupportGroupHandler(handlerContext common.HandlerContext) SupportGroupHandler {
 	return &supportGroupHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.SupportGroupResult, *entity.SupportGroupFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.SupportGroup, entity.SupportGroupResult, *entity.SupportGroupFilter]{
 			Op:              appErrors.Op("supportGroupHandler"),
 			Entity:          "SupportGroups",
 			CursorEntity:    "SupportGroupCursors",
@@ -37,7 +38,7 @@ func NewSupportGroupHandler(handlerContext common.HandlerContext) SupportGroupHa
 				return &ListSupportGroupsEvent{Filter: f, Options: o, SupportGroups: r}
 			},
 			DeleteFn:      handlerContext.DB.DeleteSupportGroup,
-			DeleteEventFn: func(id int64) any { return &DeleteSupportGroupEvent{SupportGroupID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteSupportGroupEvent{SupportGroupID: id} },
 		}),
 	}
 }
@@ -94,7 +95,7 @@ func (sg *supportGroupHandler) ListSupportGroups(
 	filter *entity.SupportGroupFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.SupportGroupResult], error) {
-	return sg.List(ctx, appErrors.CallerOp(), filter, options)
+	return sg.List(ctx, filter, options)
 }
 
 func (sg *supportGroupHandler) CreateSupportGroup(

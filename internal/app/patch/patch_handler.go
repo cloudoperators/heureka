@@ -12,12 +12,12 @@ import (
 )
 
 type patchHandler struct {
-	common.BaseHandler[entity.PatchResult, *entity.PatchFilter]
+	common.BaseHandler[*entity.Patch, entity.PatchResult, *entity.PatchFilter]
 }
 
 func NewPatchHandler(handlerContext common.HandlerContext) PatchHandler {
 	return &patchHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.PatchResult, *entity.PatchFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.Patch, entity.PatchResult, *entity.PatchFilter]{
 			Op:           appErrors.Op("patchHandler"),
 			Entity:       "Patches",
 			CursorEntity: "PatchCursors",
@@ -37,5 +37,5 @@ func (ph *patchHandler) ListPatches(
 	filter *entity.PatchFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.PatchResult], error) {
-	return ph.List(ctx, appErrors.CallerOp(), filter, options)
+	return ph.List(ctx, filter, options)
 }

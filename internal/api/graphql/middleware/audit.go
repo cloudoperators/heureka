@@ -29,7 +29,7 @@ func AuditRequestMiddleware() gin.HandlerFunc {
 func RequestFromContext(ctx context.Context) (*http.Request, error) {
 	r, ok := ctx.Value(auditRequestKey).(*http.Request)
 	if !ok {
-		return nil, fmt.Errorf("Could not find context from audit middleware")
+		return nil, fmt.Errorf("could not find context from audit middleware")
 	}
 
 	return r, nil

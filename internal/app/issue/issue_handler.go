@@ -19,12 +19,12 @@ import (
 )
 
 type issueHandler struct {
-	common.BaseHandler[entity.IssueResult, *entity.IssueFilter]
+	common.BaseHandler[*entity.Issue, entity.IssueResult, *entity.IssueFilter]
 }
 
 func NewIssueHandler(handlerContext common.HandlerContext) IssueHandler {
 	return &issueHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.IssueResult, *entity.IssueFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.Issue, entity.IssueResult, *entity.IssueFilter]{
 			Op:        appErrors.Op("issueHandler"),
 			Entity:    "Issues",
 			GetFn:     handlerContext.DB.GetIssues,

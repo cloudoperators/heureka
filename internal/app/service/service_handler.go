@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/cache"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
@@ -16,12 +17,12 @@ import (
 )
 
 type serviceHandler struct {
-	common.BaseHandler[entity.ServiceResult, *entity.ServiceFilter]
+	common.BaseHandler[*entity.Service, entity.ServiceResult, *entity.ServiceFilter]
 }
 
 func NewServiceHandler(handlerContext common.HandlerContext) ServiceHandler {
 	return &serviceHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.ServiceResult, *entity.ServiceFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.Service, entity.ServiceResult, *entity.ServiceFilter]{
 			Op:                    appErrors.Op("serviceHandler"),
 			Entity:                "Services",
 			CursorEntity:          "ServiceCursors",
@@ -39,7 +40,7 @@ func NewServiceHandler(handlerContext common.HandlerContext) ServiceHandler {
 				return &ListServicesEvent{Filter: f, Options: o, Services: r}
 			},
 			DeleteFn:      handlerContext.DB.DeleteService,
-			DeleteEventFn: func(id int64) any { return &DeleteServiceEvent{ServiceID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteServiceEvent{ServiceID: id} },
 		}),
 	}
 }
@@ -86,7 +87,7 @@ func (s *serviceHandler) ListServices(
 	filter *entity.ServiceFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.ServiceResult], error) {
-	return s.List(ctx, appErrors.CallerOp(), filter, options)
+	return s.List(ctx, filter, options)
 }
 
 func (s *serviceHandler) CreateService(ctx context.Context, service *entity.Service) (*entity.Service, error) {
@@ -94,12 +95,12 @@ func (s *serviceHandler) CreateService(ctx context.Context, service *entity.Serv
 
 	var err error
 
-	service.BaseService.CreatedBy, err = common.GetCurrentUserId(ctx, s.DB())
+	service.CreatedBy, err = common.GetCurrentUserId(ctx, s.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "Service", "", err)
 	}
 
-	service.BaseService.UpdatedBy = service.BaseService.CreatedBy
+	service.UpdatedBy = service.CreatedBy
 
 	existing, err := s.ListServices(ctx, &entity.ServiceFilter{CCRN: []*string{&service.CCRN}}, entity.NewListOptions())
 	if err != nil {
@@ -126,7 +127,7 @@ func (s *serviceHandler) UpdateService(ctx context.Context, service *entity.Serv
 
 	var err error
 
-	service.BaseService.UpdatedBy, err = common.GetCurrentUserId(ctx, s.DB())
+	service.UpdatedBy, err = common.GetCurrentUserId(ctx, s.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "Service", id, err)
 	}

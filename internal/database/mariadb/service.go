@@ -19,8 +19,8 @@ var serviceObject = DbObject[*entity.Service, *entity.ServiceFilter, entity.Serv
 		NewProperty("service_ccrn", func(s *entity.Service) (any, bool) { return s.CCRN, s.CCRN != "" }),
 		NewProperty("service_domain", func(s *entity.Service) (any, bool) { return s.Domain, s.Domain != "" }),
 		NewProperty("service_region", func(s *entity.Service) (any, bool) { return s.Region, s.Region != "" }),
-		NewProperty("service_created_by", func(s *entity.Service) (any, bool) { return s.BaseService.CreatedBy, NoUpdate }),
-		NewProperty("service_updated_by", func(s *entity.Service) (any, bool) { return s.BaseService.UpdatedBy, s.BaseService.UpdatedBy != 0 }),
+		NewProperty("service_created_by", func(s *entity.Service) (any, bool) { return s.CreatedBy, NoUpdate }),
+		NewProperty("service_updated_by", func(s *entity.Service) (any, bool) { return s.UpdatedBy, s.UpdatedBy != 0 }),
 	},
 	FilterProperties: []*FilterProperty[*entity.ServiceFilter]{
 		NewFilterProperty("S.service_ccrn = ?", func(filter *entity.ServiceFilter) any { return filter.CCRN }),

@@ -205,7 +205,7 @@ func OnServiceCreateAuthz(db database.Database, e event.Event, authz openfga.Aut
 	})
 
 	if createEvent, ok := e.(*CreateServiceEvent); ok {
-		userId := openfga.UserIdFromInt(createEvent.Service.BaseService.CreatedBy)
+		userId := openfga.UserIdFromInt(createEvent.Service.CreatedBy)
 
 		relations := []openfga.RelationInput{
 			{

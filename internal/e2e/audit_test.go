@@ -48,6 +48,7 @@ func (at *auditTest) tearDown() {
 
 func (at *auditTest) createTestUserViaGraphqlApi() *model.User {
 	testUser := testentity.NewFakeUserEntity()
+
 	return e2e_common.QueryCreateUser(
 		at.cfg.Port,
 		e2e_common.User{
@@ -61,6 +62,7 @@ func (at *auditTest) createTestUserViaGraphqlApi() *model.User {
 
 func (at *auditTest) updateTestUserViaGraphqlApi(userId string) *model.User {
 	updateTestUser := testentity.NewFakeUserEntity()
+
 	return e2e_common.QueryUpdateUser(
 		at.cfg.Port,
 		e2e_common.User{
@@ -69,7 +71,6 @@ func (at *auditTest) updateTestUserViaGraphqlApi(userId string) *model.User {
 		},
 		userId,
 	)
-
 }
 
 func (at *auditTest) deleteTestUserViaGraphqlApi(userId string) {
@@ -91,7 +92,7 @@ func (at *auditTest) expectTestUserCreateEventPublishedByAuditor(tu *model.User)
 		"Target": MatchFields(IgnoreExtras, Fields{
 			"Attachments": HaveExactElements(
 				MatchFields(IgnoreExtras, Fields{
-					"Name": Equal("user"),
+					"Name": Equal("Users"),
 					"Content": WithTransform(parseAttachmentContent, MatchKeys(IgnoreExtras, Keys{
 						"id":           BeNumerically("==", testUserId),
 						"uniqueUserId": Equal(*tu.UniqueUserID),
@@ -100,7 +101,8 @@ func (at *auditTest) expectTestUserCreateEventPublishedByAuditor(tu *model.User)
 						"email":        Equal(*tu.Email),
 					})),
 				}),
-			)},
+			),
+		},
 		),
 	}))
 }
@@ -120,7 +122,7 @@ func (at *auditTest) expectTestUserUpdateEventPublishedByAuditor(utu *model.User
 		"Target": MatchFields(IgnoreExtras, Fields{
 			"Attachments": HaveExactElements(
 				MatchFields(IgnoreExtras, Fields{
-					"Name": Equal("user"),
+					"Name": Equal("Users"),
 					"Content": WithTransform(parseAttachmentContent,
 						SatisfyAll(
 							MatchKeys(IgnoreExtras, Keys{
@@ -132,7 +134,8 @@ func (at *auditTest) expectTestUserUpdateEventPublishedByAuditor(utu *model.User
 							Not(HaveKey("email")),
 						)),
 				}),
-			)},
+			),
+		},
 		),
 	}))
 }
@@ -152,7 +155,7 @@ func (at *auditTest) expectTestUserDeleteEventPublishedByAuditor(tu *model.User)
 		"Target": MatchFields(IgnoreExtras, Fields{
 			"Attachments": HaveExactElements(
 				MatchFields(IgnoreExtras, Fields{
-					"Name": Equal("user"),
+					"Name": Equal("Users"),
 					"Content": WithTransform(parseAttachmentContent, MatchKeys(IgnoreExtras, Keys{
 						"id":           BeNumerically("==", testUserId),
 						"uniqueUserId": Equal(*tu.UniqueUserID),
@@ -161,14 +164,17 @@ func (at *auditTest) expectTestUserDeleteEventPublishedByAuditor(tu *model.User)
 						"email":        Equal(*tu.Email),
 					})),
 				}),
-			)},
+			),
+		},
 		),
 	}))
 }
 
 func parseAttachmentContent(raw string) (map[string]any, error) {
 	var m map[string]any
+
 	err := json.Unmarshal([]byte(raw), &m)
+
 	return m, err
 }
 

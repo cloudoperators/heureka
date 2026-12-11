@@ -5,22 +5,22 @@ package comment
 
 import (
 	"context"
-	"time"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 )
 
 type commentHandler struct {
-	common.BaseHandler[entity.CommentResult, *entity.CommentFilter]
+	common.BaseHandler[*entity.Comment, entity.CommentResult, *entity.CommentFilter]
 }
 
 func NewCommentHandler(hc common.HandlerContext) CommentHandler {
 	return &commentHandler{
 		BaseHandler: common.NewBaseHandler(
 			hc,
-			common.BaseConfig[entity.CommentResult, *entity.CommentFilter]{
+			common.BaseConfig[*entity.Comment, entity.CommentResult, *entity.CommentFilter]{
 				Op:           appErrors.Op("commentHandler"),
 				Entity:       "Comments",
 				CursorEntity: "CommentCursors",
@@ -31,6 +31,8 @@ func NewCommentHandler(hc common.HandlerContext) CommentHandler {
 				ListEventFn: func(f *entity.CommentFilter, o *entity.ListOptions, r *entity.List[entity.CommentResult]) any {
 					return &ListCommentsEvent{Filter: f, Options: o, Results: r}
 				},
+				CreateFn:      hc.DB.CreateComment,
+				CreateEventFn: func(comment *entity.Comment) event.Event { return &CreateCommentEvent{Comment: comment} },
 			},
 		),
 	}
@@ -39,32 +41,11 @@ func NewCommentHandler(hc common.HandlerContext) CommentHandler {
 func (ch *commentHandler) ListComments(
 	ctx context.Context, filter *entity.CommentFilter, options *entity.ListOptions,
 ) (*entity.List[entity.CommentResult], error) {
-	return ch.List(ctx, appErrors.CallerOp(), filter, options)
+	return ch.List(ctx, filter, options)
 }
 
 func (ch *commentHandler) CreateComment(
 	ctx context.Context, comment *entity.Comment,
 ) (*entity.Comment, error) {
-	op := appErrors.CallerOp()
-
-	var err error
-
-	comment.CreatedBy, err = common.GetCurrentUserId(ctx, ch.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Comment", "", err)
-	}
-
-	now := time.Now().UTC()
-	comment.CreatedAt = now
-	comment.UpdatedAt = now
-	comment.UpdatedBy = comment.CreatedBy
-
-	newComment, err := ch.DB().CreateComment(comment)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Comment", "", err)
-	}
-
-	ch.PushEvent(&CreateCommentEvent{Comment: newComment})
-
-	return newComment, nil
+	return ch.Create(ctx, comment)
 }

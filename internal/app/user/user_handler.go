@@ -5,23 +5,21 @@ package user
 
 import (
 	"context"
-	"fmt"
-	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
-	"github.com/sapcc/go-api-declarations/cadf"
 )
 
 type userHandler struct {
-	common.BaseHandler[entity.UserResult, *entity.UserFilter]
+	common.BaseHandler[*entity.User, entity.UserResult, *entity.UserFilter]
 }
 
 func NewUserHandler(handlerContext common.HandlerContext) UserHandler {
 	return &userHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.UserResult, *entity.UserFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.User, entity.UserResult, *entity.UserFilter]{
 			Op:              appErrors.Op("userHandler"),
 			Entity:          "Users",
 			CursorEntity:    "UserCursors",
@@ -37,9 +35,19 @@ func NewUserHandler(handlerContext common.HandlerContext) UserHandler {
 			ListEventFn: func(f *entity.UserFilter, o *entity.ListOptions, r *entity.List[entity.UserResult]) any {
 				return &ListUsersEvent{Filter: f, Options: o, Users: r}
 			},
+			CreateFn:      handlerContext.DB.CreateUser,
+			CreateEventFn: func(user *entity.User) event.Event { return &CreateUserEvent{User: user} },
+			UpdateFn:      handlerContext.DB.UpdateUser,
+			UpdateEventFn: func(user *entity.User) event.Event { return &UpdateUserEvent{User: user} },
+			ConvertResult: func(userResult entity.UserResult) *entity.User { return userResult.User },
 			DeleteFn:      handlerContext.DB.DeleteUser,
-			DeleteEventFn: func(id int64) any { return &DeleteUserEvent{UserID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteUserEvent{UserID: id} },
 			Auditor:       handlerContext.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.UserFilter { return &entity.UserFilter{Id: []*int64{&id}} },
+			CreateUniqueFilter: func(user *entity.User) *entity.UserFilter {
+				return &entity.UserFilter{UniqueUserID: []*string{&user.UniqueUserID}}
+			},
 		}),
 	}
 }
@@ -49,121 +57,19 @@ func (u *userHandler) ListUsers(
 	filter *entity.UserFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.UserResult], error) {
-	return u.List(ctx, appErrors.CallerOp(), filter, options)
+	return u.List(ctx, filter, options)
 }
 
 func (u *userHandler) CreateUser(ctx context.Context, user *entity.User) (*entity.User, error) {
-	op := appErrors.CallerOp()
-
-	var err error
-
-	user.CreatedBy, err = common.GetCurrentUserId(ctx, u.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "User", "", err)
-	}
-
-	user.UpdatedBy = user.CreatedBy
-
-	existing, err := u.ListUsers(
-		ctx,
-		&entity.UserFilter{UniqueUserID: []*string{&user.UniqueUserID}},
-		entity.NewListOptions(),
-	)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "User", "", err)
-	}
-
-	if len(existing.Elements) > 0 {
-		return nil, appErrors.AlreadyExistsError(string(op), "User", user.UniqueUserID)
-	}
-
-	newUser, err := u.DB().CreateUser(user)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "User", "", err)
-	}
-
-	if err = u.PushAuditEvent(ctx, cadf.CreateAction, user.CreatedBy, "user", newUser); err != nil {
-		return nil, appErrors.InternalError(string(op), "User", "", err)
-	}
-
-	u.PushEvent(&CreateUserEvent{User: newUser})
-
-	return newUser, nil
+	return u.Create(ctx, user)
 }
 
 func (u *userHandler) UpdateUser(ctx context.Context, user *entity.User) (*entity.User, error) {
-	op := appErrors.CallerOp()
-	id := strconv.FormatInt(user.Id, 10)
-
-	var err error
-
-	user.UpdatedBy, err = common.GetCurrentUserId(ctx, u.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "User", id, err)
-	}
-
-	if err = u.DB().UpdateUser(user); err != nil {
-		return nil, appErrors.InternalError(string(op), "User", id, err)
-	}
-
-	result, err := u.ListUsers(
-		ctx,
-		&entity.UserFilter{Id: []*int64{&user.Id}},
-		entity.NewListOptions(),
-	)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "User", id, err)
-	}
-
-	if len(result.Elements) != 1 {
-		return nil, appErrors.E(op, "User", id, appErrors.Internal,
-			fmt.Sprintf("unexpected result count: %d", len(result.Elements)))
-	}
-
-	if err = u.PushAuditEvent(ctx, cadf.UpdateAction, user.UpdatedBy, "user", user); err != nil {
-		return nil, appErrors.InternalError(string(op), "User", "", err)
-	}
-
-	u.PushEvent(&UpdateUserEvent{User: user})
-
-	return result.Elements[0].User, nil
+	return u.Update(ctx, user)
 }
 
 func (u *userHandler) DeleteUser(ctx context.Context, id int64) error {
-	op := appErrors.CallerOp()
-	idStr := strconv.FormatInt(id, 10)
-
-	issuer, err := common.GetCurrentUserId(ctx, u.DB())
-	if err != nil {
-		return appErrors.InternalError(string(op), "User", "", err)
-	}
-
-	result, err := u.ListUsers(
-		ctx,
-		&entity.UserFilter{Id: []*int64{&id}},
-		entity.NewListOptions(),
-	)
-	if err != nil {
-		return appErrors.InternalError(string(op), "User", idStr, err)
-	}
-
-	if len(result.Elements) != 1 {
-		return appErrors.E(op, "User", idStr, appErrors.Internal,
-			fmt.Sprintf("unexpected result count: %d", len(result.Elements)),
-		)
-	}
-
-	user := result.Elements[0].User
-
-	if err := u.Delete(ctx, id); err != nil {
-		return err
-	}
-
-	if err := u.PushAuditEvent(ctx, cadf.DeleteAction, issuer, "user", user); err != nil {
-		return appErrors.InternalError(string(op), "User", idStr, err)
-	}
-
-	return nil
+	return u.Delete(ctx, id)
 }
 
 func (u *userHandler) ListUserNames(

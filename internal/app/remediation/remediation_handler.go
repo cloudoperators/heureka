@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	applog "github.com/cloudoperators/heureka/internal/app/logging"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
@@ -19,12 +20,12 @@ import (
 )
 
 type remediationHandler struct {
-	common.BaseHandler[entity.RemediationResult, *entity.RemediationFilter]
+	common.BaseHandler[*entity.Remediation, entity.RemediationResult, *entity.RemediationFilter]
 }
 
 func NewRemediationHandler(handlerContext common.HandlerContext) RemediationHandler {
 	return &remediationHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.RemediationResult, *entity.RemediationFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.Remediation, entity.RemediationResult, *entity.RemediationFilter]{
 			Op:           appErrors.Op("remediationHandler"),
 			Entity:       "Remediations",
 			CursorEntity: "RemediationCursors",
@@ -37,7 +38,7 @@ func NewRemediationHandler(handlerContext common.HandlerContext) RemediationHand
 				return &ListRemediationsEvent{Filter: f, Options: o, Remediations: r}
 			},
 			DeleteFn:      handlerContext.DB.DeleteRemediation,
-			DeleteEventFn: func(id int64) any { return &DeleteRemediationEvent{RemediationID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteRemediationEvent{RemediationID: id} },
 		}),
 	}
 }
@@ -47,7 +48,7 @@ func (rh *remediationHandler) ListRemediations(
 	filter *entity.RemediationFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.RemediationResult], error) {
-	return rh.List(ctx, appErrors.CallerOp(), filter, options)
+	return rh.List(ctx, filter, options)
 }
 
 func validateFilteredRemediationDescription(description string, op appErrors.Op) error {
