@@ -23,6 +23,8 @@ const (
 	testTokenUserName        = "dummyTokenUserName"
 	testTokenUserId          = int64(42)
 	authTokenSecret          = "xxx"
+	authTokenSecretNew       = "new-secret"
+	authTokenSecretOld       = "old-secret"
 	enableTokenMiddlewareLog = false
 	enableTokenServerLog     = false
 )
@@ -150,6 +152,76 @@ var _ = Describe(
 				nonTechServer.Stop()
 			})
 			It("Should reject with 401", func() {})
+		})
+	},
+)
+
+var _ = Describe(
+	"Token auth with multiple secrets (AUTH_TOKEN_SECRETS rotation)",
+	Label("api", "TokenAuthorization"),
+	func() {
+		var rotationServer *test.TestServer
+
+		BeforeEach(func() {
+			a := middleware.NewAuth(
+				&util.Config{AuthTokenSecrets: authTokenSecretNew + "," + authTokenSecretOld},
+				technicalUserResolver(testTokenUserName),
+				enableTokenMiddlewareLog,
+			)
+			rotationServer = test.NewTestServer(a, enableTokenServerLog)
+			rotationServer.StartInBackground()
+		})
+
+		AfterEach(func() {
+			rotationServer.Stop()
+		})
+
+		When("token is signed with the first (new) secret", func() {
+			It("should accept with 200", func() {
+				token := test.GenerateJwtWithName(
+					test.TokenStringHandler,
+					authTokenSecretNew,
+					1*time.Hour,
+					testTokenUserName,
+				)
+				resp := test.SendGetRequest(
+					rotationServer.EndpointUrl(),
+					map[string]string{"X-Service-Authorization": test.WithBearer(token)},
+				)
+				Expect(resp.StatusCode).To(Equal(200))
+			})
+		})
+
+		When("token is signed with the second (old) secret", func() {
+			It("should accept with 200", func() {
+				token := test.GenerateJwtWithName(
+					test.TokenStringHandler,
+					authTokenSecretOld,
+					1*time.Hour,
+					testTokenUserName,
+				)
+				resp := test.SendGetRequest(
+					rotationServer.EndpointUrl(),
+					map[string]string{"X-Service-Authorization": test.WithBearer(token)},
+				)
+				Expect(resp.StatusCode).To(Equal(200))
+			})
+		})
+
+		When("token is signed with a secret not in the list", func() {
+			It("should reject with 401", func() {
+				token := test.GenerateJwtWithName(
+					test.TokenStringHandler,
+					"unrecognized-secret",
+					1*time.Hour,
+					testTokenUserName,
+				)
+				resp := test.SendGetRequest(
+					rotationServer.EndpointUrl(),
+					map[string]string{"X-Service-Authorization": test.WithBearer(token)},
+				)
+				Expect(resp.StatusCode).To(Equal(401))
+			})
 		})
 	},
 )

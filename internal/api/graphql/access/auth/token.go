@@ -5,6 +5,7 @@ package auth
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,23 +22,43 @@ const (
 	tokenAuthMethodName string = "TokenAuthMethod"
 )
 
+// NewTokenAuthMethod initialises token-based auth from config.
+//
+// Secret config options:
+//  1. AUTH_TOKEN_SECRETS — comma-separated list, e.g. "newsecret,oldsecret".
+//  2. AUTH_TOKEN_SECRET  — single legacy secret, kept for backward compatibility.
+//
+// During rotation, set AUTH_TOKEN_SECRETS=<new>,<old> so both are accepted, then
+// once all scanners use the new secret, drop the old entry for zero-downtime rotation.
 func NewTokenAuthMethod(l *logrus.Logger, cfg *util.Config, resolve UserResolver) authMethod {
-	if cfg.AuthTokenSecret != "" {
-		if resolve == nil {
-			l.Fatal("NewTokenAuthMethod: resolve is nil")
+	var secrets [][]byte
+
+	for _, entry := range strings.Split(cfg.AuthTokenSecrets, ",") {
+		if s := strings.TrimSpace(entry); s != "" {
+			secrets = append(secrets, []byte(s))
 		}
-
-		l.Info("Initializing Token auth")
-
-		return &TokenAuthMethod{logger: l, secret: []byte(cfg.AuthTokenSecret), resolve: resolve}
 	}
 
-	return nil
+	if cfg.AuthTokenSecret != "" {
+		secrets = append(secrets, []byte(cfg.AuthTokenSecret))
+	}
+
+	if len(secrets) == 0 {
+		return nil
+	}
+
+	if resolve == nil {
+		l.Fatal("NewTokenAuthMethod: resolve is nil")
+	}
+
+	l.WithField("count", len(secrets)).Info("Initializing Token auth")
+
+	return &TokenAuthMethod{logger: l, secrets: secrets, resolve: resolve}
 }
 
 type TokenAuthMethod struct {
 	logger  *logrus.Logger
-	secret  []byte
+	secrets [][]byte
 	resolve UserResolver
 }
 
@@ -52,8 +73,7 @@ func (tam *TokenAuthMethod) Verify(c *gin.Context) error {
 		return err
 	}
 
-	err = tam.verifyTokenExpiration(claims)
-	if err != nil {
+	if err = tam.verifyTokenExpiration(claims); err != nil {
 		return err
 	}
 
@@ -75,41 +95,33 @@ func (tam *TokenAuthMethod) Verify(c *gin.Context) error {
 }
 
 func (tam *TokenAuthMethod) parseTokenWithClaims(tokenString string) (*TokenClaims, error) {
-	claims := &TokenClaims{}
-
-	token, err := jwt.ParseWithClaims(tokenString, claims, tam.parse)
-	if err != nil {
-		tam.logger.WithError(err).Warn("JWT parsing error")
-		err = verifyError(tokenAuthMethodName, fmt.Errorf("invalid token"))
-	} else if !token.Valid {
-		tam.logger.Warn("JWT signature invalid")
-
-		err = verifyError(tokenAuthMethodName, fmt.Errorf("invalid token"))
+	for _, secret := range tam.secrets {
+		claims := &TokenClaims{}
+		token, err := jwt.ParseWithClaims(tokenString, claims, func(t *jwt.Token) (any, error) {
+			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fmt.Errorf("invalid JWT signing method")
+			}
+			return secret, nil
+		})
+		if err == nil && token.Valid {
+			return claims, nil
+		}
 	}
 
-	return claims, err
+	tam.logger.Warn("JWT does not match any configured secret")
+	return nil, verifyError(tokenAuthMethodName, fmt.Errorf("invalid token"))
 }
 
 func (tam *TokenAuthMethod) verifyTokenExpiration(tc *TokenClaims) error {
-	var err error
-
 	if tc.ExpiresAt == nil {
 		tam.logger.Warn("missing ExpiresAt in token claims")
+		return verifyError(tokenAuthMethodName, fmt.Errorf("invalid token"))
+	}
 
-		err = verifyError(tokenAuthMethodName, fmt.Errorf("invalid token"))
-	} else if tc.ExpiresAt.Before(time.Now()) {
+	if tc.ExpiresAt.Before(time.Now()) {
 		tam.logger.Warn("expired token")
-
-		err = verifyError(tokenAuthMethodName, fmt.Errorf("invalid token"))
+		return verifyError(tokenAuthMethodName, fmt.Errorf("invalid token"))
 	}
 
-	return err
-}
-
-func (tam *TokenAuthMethod) parse(token *jwt.Token) (any, error) {
-	if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-		return nil, fmt.Errorf("invalid JWT parse method")
-	}
-
-	return tam.secret, nil
+	return nil
 }
