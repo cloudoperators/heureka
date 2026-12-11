@@ -17,9 +17,9 @@ var issueRepositoryObject = DbObject[*entity.IssueRepository, *entity.IssueRepos
 	Properties: []*Property[*entity.IssueRepository]{
 		NewProperty("issuerepository_name", func(ir *entity.IssueRepository) (any, bool) { return ir.Name, ir.Name != "" }),
 		NewProperty("issuerepository_url", func(ir *entity.IssueRepository) (any, bool) { return ir.Url, ir.Url != "" }),
-		NewProperty("issuerepository_created_by", func(ir *entity.IssueRepository) (any, bool) { return ir.BaseIssueRepository.CreatedBy, NoUpdate }),
+		NewProperty("issuerepository_created_by", func(ir *entity.IssueRepository) (any, bool) { return ir.CreatedBy, NoUpdate }),
 		NewProperty("issuerepository_updated_by", func(ir *entity.IssueRepository) (any, bool) {
-			return ir.BaseIssueRepository.UpdatedBy, ir.BaseIssueRepository.UpdatedBy != 0
+			return ir.UpdatedBy, ir.UpdatedBy != 0
 		}),
 	},
 	FilterProperties: []*FilterProperty[*entity.IssueRepositoryFilter]{

@@ -16,6 +16,7 @@ import (
 )
 
 type dummyEntity struct {
+	entity.Metadata
 	Id int64
 	A  string
 }

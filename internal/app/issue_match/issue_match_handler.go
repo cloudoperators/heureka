@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/app/severity"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
@@ -16,7 +17,7 @@ import (
 )
 
 type issueMatchHandler struct {
-	common.BaseHandler[entity.IssueMatchResult, *entity.IssueMatchFilter]
+	common.BaseHandler[*entity.IssueMatch, entity.IssueMatchResult, *entity.IssueMatchFilter]
 	severityHandler severity.SeverityHandler
 }
 
@@ -25,7 +26,7 @@ func NewIssueMatchHandler(
 	ss severity.SeverityHandler,
 ) IssueMatchHandler {
 	return &issueMatchHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.IssueMatchResult, *entity.IssueMatchFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.IssueMatch, entity.IssueMatchResult, *entity.IssueMatchFilter]{
 			Op:              appErrors.Op("issueMatchHandler"),
 			Entity:          "IssueMatches",
 			CursorEntity:    "IssueMatchCursors",
@@ -42,7 +43,7 @@ func NewIssueMatchHandler(
 				return &ListIssueMatchesEvent{Filter: f, Options: o, Results: r}
 			},
 			DeleteFn:      handlerContext.DB.DeleteIssueMatch,
-			DeleteEventFn: func(id int64) any { return &DeleteIssueMatchEvent{IssueMatchID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteIssueMatchEvent{IssueMatchID: id} },
 		}),
 		severityHandler: ss,
 	}
@@ -101,7 +102,7 @@ func (im *issueMatchHandler) ListIssueMatches(
 	filter *entity.IssueMatchFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.IssueMatchResult], error) {
-	return im.List(ctx, appErrors.CallerOp(), filter, options)
+	return im.List(ctx, filter, options)
 }
 
 func (im *issueMatchHandler) CreateIssueMatch(

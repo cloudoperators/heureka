@@ -12,9 +12,10 @@ import (
 )
 
 func InitAuditTrail(ctx context.Context, cfg util.Config) (audittools.Auditor, error) {
-	if cfg.AuditRabbitmqEnable == false {
+	if !cfg.AuditRabbitmqEnable {
 		return audittools.NewNullAuditor(), nil
 	}
+
 	if cfg.AuditRabbitmqQueueName == "" {
 		return audittools.NewMockAuditor(), nil
 	}

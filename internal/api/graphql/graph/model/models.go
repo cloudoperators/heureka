@@ -535,7 +535,7 @@ func NewIssueRepository(repo *entity.IssueRepository) IssueRepository {
 		URL:           &repo.Url,
 		Services:      nil,
 		IssueVariants: nil,
-		Metadata:      getModelMetadata(repo.BaseIssueRepository.Metadata),
+		Metadata:      getModelMetadata(repo.Metadata),
 	}
 }
 
@@ -618,7 +618,7 @@ func NewService(s *entity.Service) Service {
 		Ccrn:     &s.CCRN,
 		Domain:   &s.Domain,
 		Region:   &s.Region,
-		Metadata: getModelMetadata(s.BaseService.Metadata),
+		Metadata: getModelMetadata(s.Metadata),
 	}
 }
 
@@ -638,7 +638,7 @@ func NewServiceWithAggregations(service *entity.ServiceResult) Service {
 		Domain:         &service.Domain,
 		Region:         &service.Region,
 		ObjectMetadata: &objectMetadata,
-		Metadata:       getModelMetadata(service.BaseService.Metadata),
+		Metadata:       getModelMetadata(service.Metadata),
 	}
 }
 

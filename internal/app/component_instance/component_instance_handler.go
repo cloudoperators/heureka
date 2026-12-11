@@ -20,12 +20,12 @@ import (
 )
 
 type componentInstanceHandler struct {
-	common.BaseHandler[entity.ComponentInstanceResult, *entity.ComponentInstanceFilter]
+	common.BaseHandler[*entity.ComponentInstance, entity.ComponentInstanceResult, *entity.ComponentInstanceFilter]
 }
 
 func NewComponentInstanceHandler(hc common.HandlerContext) ComponentInstanceHandler {
 	return &componentInstanceHandler{
-		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[entity.ComponentInstanceResult, *entity.ComponentInstanceFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.ComponentInstance, entity.ComponentInstanceResult, *entity.ComponentInstanceFilter]{
 			Op:              appErrors.Op("componentInstanceHandler"),
 			Entity:          "ComponentInstances",
 			CursorEntity:    "ComponentInstanceCursors",
@@ -42,7 +42,7 @@ func NewComponentInstanceHandler(hc common.HandlerContext) ComponentInstanceHand
 				return &ListComponentInstancesEvent{Filter: f, Options: o, ComponentInstances: r}
 			},
 			DeleteFn:      hc.DB.DeleteComponentInstance,
-			DeleteEventFn: func(id int64) any { return &DeleteComponentInstanceEvent{ComponentInstanceID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteComponentInstanceEvent{ComponentInstanceID: id} },
 		}),
 	}
 }
@@ -52,7 +52,7 @@ func (ci *componentInstanceHandler) ListComponentInstances(
 	filter *entity.ComponentInstanceFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.ComponentInstanceResult], error) {
-	return ci.List(ctx, appErrors.CallerOp(), filter, options)
+	return ci.List(ctx, filter, options)
 }
 
 func (ci *componentInstanceHandler) CreateComponentInstance(

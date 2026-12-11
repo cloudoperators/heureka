@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/database"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
@@ -16,12 +17,12 @@ import (
 )
 
 type componentVersionHandler struct {
-	common.BaseHandler[entity.ComponentVersionResult, *entity.ComponentVersionFilter]
+	common.BaseHandler[*entity.ComponentVersion, entity.ComponentVersionResult, *entity.ComponentVersionFilter]
 }
 
 func NewComponentVersionHandler(hc common.HandlerContext) ComponentVersionHandler {
 	return &componentVersionHandler{
-		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[entity.ComponentVersionResult, *entity.ComponentVersionFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.ComponentVersion, entity.ComponentVersionResult, *entity.ComponentVersionFilter]{
 			Op:              appErrors.Op("componentVersionHandler"),
 			Entity:          "ComponentVersions",
 			CursorEntity:    "ComponentVersionCursors",
@@ -38,7 +39,7 @@ func NewComponentVersionHandler(hc common.HandlerContext) ComponentVersionHandle
 				return &ListComponentVersionsEvent{Filter: f, Options: o, ComponentVersions: r}
 			},
 			DeleteFn:      hc.DB.DeleteComponentVersion,
-			DeleteEventFn: func(id int64) any { return &DeleteComponentVersionEvent{ComponentVersionID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteComponentVersionEvent{ComponentVersionID: id} },
 		}),
 	}
 }
@@ -48,7 +49,7 @@ func (cv *componentVersionHandler) ListComponentVersions(
 	filter *entity.ComponentVersionFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.ComponentVersionResult], error) {
-	return cv.List(ctx, appErrors.CallerOp(), filter, options)
+	return cv.List(ctx, filter, options)
 }
 
 func (cv *componentVersionHandler) CreateComponentVersion(

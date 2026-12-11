@@ -25,6 +25,7 @@ type GraphQLAPI struct {
 	auth         *middleware.Auth
 	batchLimiter gqlmiddleware.BatchLimiter
 	rateLimiter  *gqlmiddleware.IPRateLimiter
+	auditEnable  bool
 }
 
 func NewGraphQLAPI(a app.Heureka, cfg util.Config) *GraphQLAPI {
@@ -42,6 +43,7 @@ func NewGraphQLAPI(a app.Heureka, cfg util.Config) *GraphQLAPI {
 			rate.Limit(cfg.GQLHttpRateLimit),
 			cfg.GQLHttpRateBurst,
 		),
+		auditEnable: cfg.AuditRabbitmqEnable,
 	}
 
 	return &graphQLAPI
@@ -49,7 +51,11 @@ func NewGraphQLAPI(a app.Heureka, cfg util.Config) *GraphQLAPI {
 
 func (g *GraphQLAPI) CreateEndpoints(router *gin.Engine) {
 	router.Use(g.rateLimiter.Middleware())
-	router.Use(gqlmiddleware.AuditRequestMiddleware())
+
+	if g.auditEnable {
+		router.Use(gqlmiddleware.AuditRequestMiddleware())
+	}
+
 	router.Use(g.auth.Middleware())
 	router.Use(gqlmiddleware.QueryCounter())
 	router.GET("/playground", g.playgroundHandler())

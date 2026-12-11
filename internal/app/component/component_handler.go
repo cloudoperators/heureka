@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/cache"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
@@ -15,12 +16,12 @@ import (
 )
 
 type componentHandler struct {
-	common.BaseHandler[entity.ComponentResult, *entity.ComponentFilter]
+	common.BaseHandler[*entity.Component, entity.ComponentResult, *entity.ComponentFilter]
 }
 
 func NewComponentHandler(hc common.HandlerContext) ComponentHandler {
 	return &componentHandler{
-		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[entity.ComponentResult, *entity.ComponentFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.Component, entity.ComponentResult, *entity.ComponentFilter]{
 			Op:              appErrors.Op("componentHandler"),
 			Entity:          "Components",
 			CursorEntity:    "ComponentCursors",
@@ -37,7 +38,7 @@ func NewComponentHandler(hc common.HandlerContext) ComponentHandler {
 				return &ListComponentsEvent{Filter: f, Options: o, Components: r}
 			},
 			DeleteFn:      hc.DB.DeleteComponent,
-			DeleteEventFn: func(id int64) any { return &DeleteComponentEvent{ComponentID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteComponentEvent{ComponentID: id} },
 		}),
 	}
 }
@@ -47,7 +48,7 @@ func (ch *componentHandler) ListComponents(
 	filter *entity.ComponentFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.ComponentResult], error) {
-	return ch.List(ctx, appErrors.CallerOp(), filter, options)
+	return ch.List(ctx, filter, options)
 }
 
 func (ch *componentHandler) CreateComponent(

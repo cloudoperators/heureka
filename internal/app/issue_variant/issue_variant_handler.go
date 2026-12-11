@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/app/issue_repository"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
@@ -16,7 +17,7 @@ import (
 )
 
 type issueVariantHandler struct {
-	common.BaseHandler[entity.IssueVariantResult, *entity.IssueVariantFilter]
+	common.BaseHandler[*entity.IssueVariant, entity.IssueVariantResult, *entity.IssueVariantFilter]
 	repositoryService issue_repository.IssueRepositoryHandler
 }
 
@@ -25,7 +26,7 @@ func NewIssueVariantHandler(
 	rs issue_repository.IssueRepositoryHandler,
 ) IssueVariantHandler {
 	return &issueVariantHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.IssueVariantResult, *entity.IssueVariantFilter]{
+		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.IssueVariant, entity.IssueVariantResult, *entity.IssueVariantFilter]{
 			Op:           appErrors.Op("issueVariantHandler"),
 			Entity:       "IssueVariants",
 			CursorEntity: "IssueVariantCursors",
@@ -37,7 +38,7 @@ func NewIssueVariantHandler(
 				return &ListIssueVariantsEvent{Filter: f, Options: o, Results: r}
 			},
 			DeleteFn:      handlerContext.DB.DeleteIssueVariant,
-			DeleteEventFn: func(id int64) any { return &DeleteIssueVariantEvent{IssueVariantID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteIssueVariantEvent{IssueVariantID: id} },
 		}),
 		repositoryService: rs,
 	}
@@ -48,7 +49,7 @@ func (iv *issueVariantHandler) ListIssueVariants(
 	filter *entity.IssueVariantFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.IssueVariantResult], error) {
-	return iv.List(ctx, appErrors.CallerOp(), filter, options)
+	return iv.List(ctx, filter, options)
 }
 
 func (iv *issueVariantHandler) ListEffectiveIssueVariants(

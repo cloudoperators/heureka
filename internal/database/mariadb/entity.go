@@ -517,19 +517,19 @@ func (irr *IssueRepositoryRow) FromIssueRepository(ir *entity.IssueRepository) {
 	irr.ServiceId = sql.NullInt64{Int64: ir.ServiceId, Valid: true}
 	irr.IssueRepositoryId = sql.NullInt64{Int64: ir.IssueRepositoryId, Valid: true}
 	irr.BaseIssueRepositoryRow.CreatedAt = sql.NullTime{
-		Time:  ir.BaseIssueRepository.CreatedAt,
+		Time:  ir.CreatedAt,
 		Valid: true,
 	}
-	irr.CreatedBy = sql.NullInt64{Int64: ir.BaseIssueRepository.CreatedBy, Valid: true}
+	irr.CreatedBy = sql.NullInt64{Int64: ir.CreatedBy, Valid: true}
 	irr.BaseIssueRepositoryRow.DeletedAt = sql.NullTime{
-		Time:  ir.BaseIssueRepository.DeletedAt,
+		Time:  ir.DeletedAt,
 		Valid: true,
 	}
 	irr.BaseIssueRepositoryRow.UpdatedAt = sql.NullTime{
-		Time:  ir.BaseIssueRepository.UpdatedAt,
+		Time:  ir.UpdatedAt,
 		Valid: true,
 	}
-	irr.UpdatedBy = sql.NullInt64{Int64: ir.BaseIssueRepository.UpdatedBy, Valid: true}
+	irr.UpdatedBy = sql.NullInt64{Int64: ir.UpdatedBy, Valid: true}
 }
 
 func (birr BaseIssueRepositoryRow) AsBaseIssueRepository() entity.BaseIssueRepository {
@@ -934,11 +934,11 @@ func (sr *ServiceRow) FromService(s *entity.Service) {
 	sr.CCRN = sql.NullString{String: s.CCRN, Valid: true}
 	sr.Domain = sql.NullString{String: s.Domain, Valid: true}
 	sr.Region = sql.NullString{String: s.Region, Valid: true}
-	sr.BaseServiceRow.CreatedAt = sql.NullTime{Time: s.BaseService.CreatedAt, Valid: true}
-	sr.CreatedBy = sql.NullInt64{Int64: s.BaseService.CreatedBy, Valid: true}
-	sr.BaseServiceRow.DeletedAt = sql.NullTime{Time: s.BaseService.DeletedAt, Valid: true}
-	sr.BaseServiceRow.UpdatedAt = sql.NullTime{Time: s.BaseService.UpdatedAt, Valid: true}
-	sr.UpdatedBy = sql.NullInt64{Int64: s.BaseService.UpdatedBy, Valid: true}
+	sr.BaseServiceRow.CreatedAt = sql.NullTime{Time: s.CreatedAt, Valid: true}
+	sr.CreatedBy = sql.NullInt64{Int64: s.CreatedBy, Valid: true}
+	sr.BaseServiceRow.DeletedAt = sql.NullTime{Time: s.DeletedAt, Valid: true}
+	sr.BaseServiceRow.UpdatedAt = sql.NullTime{Time: s.UpdatedAt, Valid: true}
+	sr.UpdatedBy = sql.NullInt64{Int64: s.UpdatedBy, Valid: true}
 }
 
 type GetServicesByRow struct {

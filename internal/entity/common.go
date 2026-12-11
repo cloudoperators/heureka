@@ -334,6 +334,14 @@ type Metadata struct {
 	DeletedAt time.Time `json:"deleted_at"`
 }
 
+func (m *Metadata) SetCreatedBy(id int64) {
+	m.CreatedBy = id
+}
+
+func (m *Metadata) SetUpdatedBy(id int64) {
+	m.UpdatedBy = id
+}
+
 type StateFilterType int
 
 const (
@@ -367,4 +375,6 @@ func (j Json) String() string {
 type Entity interface {
 	SetId(int64)
 	GetId() int64
+	SetCreatedBy(int64)
+	SetUpdatedBy(int64)
 }

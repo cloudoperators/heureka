@@ -138,7 +138,8 @@ func QueryGetUser(port string, uniqueUserId string) *model.UserConnection {
 		map[string]any{
 			"filter": map[string]string{"uniqueUserId": uniqueUserId},
 			"first":  1,
-			"after":  "0"},
+			"after":  "0",
+		},
 		nil,
 	)
 
