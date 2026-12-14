@@ -4,11 +4,14 @@
 package e2e_test
 
 import (
+	"database/sql"
 	"fmt"
 	"time"
 
 	"github.com/cloudoperators/heureka/internal/database/mariadb"
+	dbtest "github.com/cloudoperators/heureka/internal/database/mariadb/test"
 	e2e_common "github.com/cloudoperators/heureka/internal/e2e/common"
+	"github.com/cloudoperators/heureka/internal/entity"
 	"github.com/cloudoperators/heureka/internal/server"
 	"github.com/cloudoperators/heureka/internal/util"
 
@@ -33,6 +36,20 @@ var _ = Describe("Getting access via API", Label("e2e", "TokenAuthorization"), f
 		cfg.AuthTokenSecret = "xxx"
 		s = e2e_common.NewRunningServer(cfg)
 		queryUrl = fmt.Sprintf("http://localhost:%s/query", cfg.Port)
+
+		// The token auth method resolves the token's subject against a real DB
+		// user (middleware.NewDbUserResolver) and additionally requires that
+		// user to be a technical user, otherwise authentication returns 401.
+		// GenerateJwt signs the subject "testClientName" (test.testClientName).
+		seeder, err := dbtest.NewDatabaseSeeder(cfg)
+		Expect(err).To(BeNil())
+
+		techUser := dbtest.NewFakeUser()
+		techUser.UniqueUserID = sql.NullString{String: "testClientName", Valid: true}
+		techUser.Type = sql.NullInt64{Int64: int64(entity.TechnicalUserType), Valid: true}
+		_, err = seeder.InsertFakeUser(techUser)
+		Expect(err).To(BeNil())
+		seeder.CloseDbConnection()
 	})
 
 	AfterEach(func() {
@@ -75,7 +92,7 @@ var _ = Describe("Getting access via API", Label("e2e", "TokenAuthorization"), f
 				map[string]string{"X-Service-Authorization": test.WithBearer(token)},
 			)
 			Expect(resp.StatusCode).To(Equal(401))
-			test.ExpectErrorMessage(resp, "TokenAuthMethod(token parsing error)")
+			test.ExpectErrorMessage(resp, "TokenAuthMethod(invalid token)")
 		})
 	})
 	When("trying to access query resource with token created using invalid secret", func() {
@@ -86,7 +103,7 @@ var _ = Describe("Getting access via API", Label("e2e", "TokenAuthorization"), f
 				map[string]string{"X-Service-Authorization": test.WithBearer(token)},
 			)
 			Expect(resp.StatusCode).To(Equal(401))
-			test.ExpectErrorMessage(resp, "TokenAuthMethod(token parsing error)")
+			test.ExpectErrorMessage(resp, "TokenAuthMethod(invalid token)")
 		})
 	})
 	When("trying to access query resource with token created using invalid signing method", func() {
@@ -101,7 +118,7 @@ var _ = Describe("Getting access via API", Label("e2e", "TokenAuthorization"), f
 				map[string]string{"X-Service-Authorization": test.WithBearer(token)},
 			)
 			Expect(resp.StatusCode).To(Equal(401))
-			test.ExpectErrorMessage(resp, "TokenAuthMethod(token parsing error)")
+			test.ExpectErrorMessage(resp, "TokenAuthMethod(invalid token)")
 		})
 	})
 	When("trying to access query resource with invalid token", func() {
@@ -116,7 +133,7 @@ var _ = Describe("Getting access via API", Label("e2e", "TokenAuthorization"), f
 				map[string]string{"X-Service-Authorization": test.WithBearer(token)},
 			)
 			Expect(resp.StatusCode).To(Equal(401))
-			test.ExpectErrorMessage(resp, "TokenAuthMethod(missing ExpiresAt in token claims)")
+			test.ExpectErrorMessage(resp, "TokenAuthMethod(invalid token)")
 		})
 	})
 })
