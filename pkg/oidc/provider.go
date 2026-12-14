@@ -10,15 +10,14 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"net/http"
 	"regexp"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	jose "github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/sirupsen/logrus"
-	"github.com/square/go-jose/v3"
 )
 
 type Provider struct {
@@ -37,7 +36,7 @@ type Provider struct {
 func NewProvider(url string, enableLog bool) *Provider {
 	l := logrus.New()
 	if !enableLog {
-		l.SetOutput(ioutil.Discard)
+		l.SetOutput(io.Discard)
 	}
 
 	gin.DefaultWriter = l.Writer()
