@@ -95,22 +95,37 @@ func manifestResponse() models.ManifestResponse {
 	return v
 }
 
-// manifestListResponse answers the paginated _manifests listing used by
-// ListTags. It returns one non-truncated page of manifests whose Tags include
-// several semantic versions (plus a floating "latest" that HighestSemverTag
-// ignores), so the scanner records 2.3.1 as the available latest version.
+// manifestListResponse answers the paginated _manifests listing used by the
+// scanner's ListManifests (the available-version-update feature). It models a
+// small repo whose "latest" tag points at the newest release:
+//
+//   - the scanner records the highest semver tag (2.3.1) as the display
+//     "latest version"; and
+//   - because "latest" sits on a specific digest, a running image whose digest
+//     differs from it is reported outdated via the no-semver digest-diff
+//     fallback (see processor.ResolveVersionStatus). Locally the k8s-assets
+//     components carry real image digests that never equal the mock's digests,
+//     so floating-tag/no-semver workloads come back outdated here.
 func manifestListResponse() models.ManifestResponse {
 	v := models.ManifestResponse{
 		Truncated: false,
 		Manifests: []models.Manifest{
+			// Newest release: "latest" resolves here, also tagged 2.3.1.
 			{
 				Digest: "sha256:aaaa000000000000000000000000000000000000000000000000000000000001",
 				Tags: []models.Tag{
-					{Name: "1.0.0"},
 					{Name: "2.3.1"},
-					{Name: "2.0.5"},
 					{Name: "latest"},
 				},
+			},
+			// Older releases, each on its own digest.
+			{
+				Digest: "sha256:bbbb000000000000000000000000000000000000000000000000000000000002",
+				Tags:   []models.Tag{{Name: "2.0.5"}},
+			},
+			{
+				Digest: "sha256:cccc000000000000000000000000000000000000000000000000000000000003",
+				Tags:   []models.Tag{{Name: "1.0.0"}},
 			},
 		},
 	}
