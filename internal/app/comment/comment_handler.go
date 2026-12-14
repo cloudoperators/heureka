@@ -32,7 +32,8 @@ func NewCommentHandler(hc common.HandlerContext) CommentHandler {
 					return &ListCommentsEvent{Filter: f, Options: o, Results: r}
 				},
 				CreateFn:      hc.DB.CreateComment,
-				CreateEventFn: func(comment *entity.Comment) event.Event { return &CreateCommentEvent{Comment: comment} },
+				CreateEventFn: func(c *entity.Comment) event.Event { return &CreateCommentEvent{Comment: c} },
+				Auditor:       hc.Auditor,
 			},
 		),
 	}

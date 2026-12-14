@@ -147,23 +147,23 @@ type ComponentInstanceResult struct {
 type ComponentInstance struct {
 	Metadata
 	Id                 int64                 `json:"id"`
-	CCRN               string                `json:"ccrn"`
-	Region             string                `json:"region"`
-	Cluster            string                `json:"cluster"`
-	Namespace          string                `json:"namespace"`
-	Domain             string                `json:"domain"`
-	Project            string                `json:"project"`
-	Pod                string                `json:"pod"`
-	Container          string                `json:"container"`
-	Type               ComponentInstanceType `json:"type"`
+	CCRN               string                `json:"ccrn,omitempty"`
+	Region             string                `json:"region,omitempty"`
+	Cluster            string                `json:"cluster,omitempty"`
+	Namespace          string                `json:"namespace,omitempty"`
+	Domain             string                `json:"domain,omitempty"`
+	Project            string                `json:"project,omitempty"`
+	Pod                string                `json:"pod,omitempty"`
+	Container          string                `json:"container,omitempty"`
+	Type               ComponentInstanceType `json:"type,omitempty"`
 	ParentId           int64                 `json:"parent_id,omitempty"`
 	Parent             *ComponentInstance    `json:"parent,omitempty"`
-	Context            *Json                 `json:"context"`
-	Count              int16                 `json:"count"`
+	Context            *Json                 `json:"context,omitempty"`
+	Count              int16                 `json:"count,omitempty"`
 	ComponentVersion   *ComponentVersion     `json:"component_version,omitempty"`
-	ComponentVersionId int64                 `db:"componentinstance_component_version_id"`
+	ComponentVersionId int64                 `db:"componentinstance_component_version_id,omitempty"`
 	Service            *Service              `json:"service,omitempty"`
-	ServiceId          int64                 `db:"componentinstance_service_id"`
+	ServiceId          int64                 `db:"componentinstance_service_id,omitempty"`
 }
 
 func (ci *ComponentInstance) GetId() int64 {

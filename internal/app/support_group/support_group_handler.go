@@ -6,7 +6,6 @@ package support_group
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
 	"github.com/cloudoperators/heureka/internal/app/event"
@@ -19,17 +18,17 @@ type supportGroupHandler struct {
 	common.BaseHandler[*entity.SupportGroup, entity.SupportGroupResult, *entity.SupportGroupFilter]
 }
 
-func NewSupportGroupHandler(handlerContext common.HandlerContext) SupportGroupHandler {
+func NewSupportGroupHandler(hc common.HandlerContext) SupportGroupHandler {
 	return &supportGroupHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.SupportGroup, entity.SupportGroupResult, *entity.SupportGroupFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.SupportGroup, entity.SupportGroupResult, *entity.SupportGroupFilter]{
 			Op:              appErrors.Op("supportGroupHandler"),
 			Entity:          "SupportGroups",
 			CursorEntity:    "SupportGroupCursors",
 			CountEntity:     "SupportGroupCount",
-			GetFn:           handlerContext.DB.GetSupportGroups,
-			CursorsFn:       handlerContext.DB.GetAllSupportGroupCursors,
-			CountFn:         handlerContext.DB.CountSupportGroups,
-			Authz:           handlerContext.Authz,
+			GetFn:           hc.DB.GetSupportGroups,
+			CursorsFn:       hc.DB.GetAllSupportGroupCursors,
+			CountFn:         hc.DB.CountSupportGroups,
+			Authz:           hc.Authz,
 			AuthzObjectType: openfga.TypeSupportGroup,
 			AuthzApplyFn: func(f *entity.SupportGroupFilter, ids []*int64) {
 				f.Id = common.CombineFilterWithAccessibleIds(f.Id, ids)
@@ -37,24 +36,32 @@ func NewSupportGroupHandler(handlerContext common.HandlerContext) SupportGroupHa
 			ListEventFn: func(f *entity.SupportGroupFilter, o *entity.ListOptions, r *entity.List[entity.SupportGroupResult]) any {
 				return &ListSupportGroupsEvent{Filter: f, Options: o, SupportGroups: r}
 			},
-			DeleteFn:      handlerContext.DB.DeleteSupportGroup,
+			CreateFn:      hc.DB.CreateSupportGroup,
+			CreateEventFn: func(sg *entity.SupportGroup) event.Event { return &CreateSupportGroupEvent{SupportGroup: sg} },
+			UpdateFn:      hc.DB.UpdateSupportGroup,
+			UpdateEventFn: func(sg *entity.SupportGroup) event.Event { return &UpdateSupportGroupEvent{SupportGroup: sg} },
+			ConvertResult: func(sgr entity.SupportGroupResult) *entity.SupportGroup { return sgr.SupportGroup },
+			DeleteFn:      hc.DB.DeleteSupportGroup,
 			DeleteEventFn: func(id int64) event.Event { return &DeleteSupportGroupEvent{SupportGroupID: id} },
+			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.SupportGroupFilter { return &entity.SupportGroupFilter{Id: []*int64{&id}} },
 		}),
 	}
 }
 
-func (sg *supportGroupHandler) GetSupportGroup(
+func (sgh *supportGroupHandler) GetSupportGroup(
 	ctx context.Context,
 	supportGroupId int64,
 ) (*entity.SupportGroup, error) {
 	op := appErrors.CallerOp()
 
-	currentUserId, err := common.GetCurrentUserId(ctx, sg.DB())
+	currentUserId, err := common.GetCurrentUserId(ctx, sgh.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "SupportGroup", fmt.Sprint(supportGroupId), err)
 	}
 
-	hasPermission, err := sg.Authz().CheckPermission(openfga.RelationInput{
+	hasPermission, err := sgh.Authz().CheckPermission(openfga.RelationInput{
 		UserType:   openfga.TypeUser,
 		UserId:     openfga.UserId(fmt.Sprint(currentUserId)),
 		Relation:   openfga.RelCanView,
@@ -69,7 +76,7 @@ func (sg *supportGroupHandler) GetSupportGroup(
 		return nil, appErrors.PermissionDeniedError(string(op), "SupportGroup", fmt.Sprint(supportGroupId))
 	}
 
-	result, err := sg.ListSupportGroups(
+	result, err := sgh.ListSupportGroups(
 		ctx,
 		&entity.SupportGroupFilter{Id: []*int64{&supportGroupId}},
 		entity.NewListOptions(),
@@ -82,7 +89,7 @@ func (sg *supportGroupHandler) GetSupportGroup(
 		return nil, appErrors.NotFoundError(string(op), "SupportGroup", fmt.Sprint(supportGroupId))
 	}
 
-	sg.PushEvent(&GetSupportGroupEvent{
+	sgh.PushEvent(&GetSupportGroupEvent{
 		SupportGroupID: supportGroupId,
 		SupportGroup:   result.Elements[0].SupportGroup,
 	})
@@ -90,155 +97,109 @@ func (sg *supportGroupHandler) GetSupportGroup(
 	return result.Elements[0].SupportGroup, nil
 }
 
-func (sg *supportGroupHandler) ListSupportGroups(
+func (sgh *supportGroupHandler) ListSupportGroups(
 	ctx context.Context,
 	filter *entity.SupportGroupFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.SupportGroupResult], error) {
-	return sg.List(ctx, filter, options)
+	return sgh.List(ctx, filter, options)
 }
 
-func (sg *supportGroupHandler) CreateSupportGroup(
+func (sgh *supportGroupHandler) CreateSupportGroup(
 	ctx context.Context,
 	supportGroup *entity.SupportGroup,
 ) (*entity.SupportGroup, error) {
-	op := appErrors.CallerOp()
-
-	var err error
-
-	supportGroup.CreatedBy, err = common.GetCurrentUserId(ctx, sg.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "SupportGroup", "", err)
-	}
-
-	supportGroup.UpdatedBy = supportGroup.CreatedBy
-
-	existing, err := sg.ListSupportGroups(
-		ctx,
-		&entity.SupportGroupFilter{CCRN: []*string{&supportGroup.CCRN}},
-		entity.NewListOptions(),
-	)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "SupportGroup", "", err)
-	}
-
-	if len(existing.Elements) > 0 {
-		return nil, appErrors.AlreadyExistsError(string(op), "SupportGroup", supportGroup.CCRN)
-	}
-
-	newSupportGroup, err := sg.DB().CreateSupportGroup(supportGroup)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "SupportGroup", "", err)
-	}
-
-	sg.PushEvent(&CreateSupportGroupEvent{SupportGroup: newSupportGroup})
-
-	return newSupportGroup, nil
+	return sgh.Create(ctx, supportGroup)
 }
 
-func (sg *supportGroupHandler) UpdateSupportGroup(
+func (sgh *supportGroupHandler) UpdateSupportGroup(
 	ctx context.Context,
 	supportGroup *entity.SupportGroup,
 ) (*entity.SupportGroup, error) {
-	op := appErrors.CallerOp()
-
-	var err error
-
-	supportGroup.UpdatedBy, err = common.GetCurrentUserId(ctx, sg.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "SupportGroup", strconv.FormatInt(supportGroup.Id, 10), err)
-	}
-
-	if err = sg.DB().UpdateSupportGroup(supportGroup); err != nil {
-		return nil, appErrors.InternalError(string(op), "SupportGroup", strconv.FormatInt(supportGroup.Id, 10), err)
-	}
-
-	sg.PushEvent(&UpdateSupportGroupEvent{SupportGroup: supportGroup})
-
-	return sg.GetSupportGroup(ctx, supportGroup.Id)
+	return sgh.Update(ctx, supportGroup)
 }
 
-func (sg *supportGroupHandler) DeleteSupportGroup(ctx context.Context, id int64) error {
-	return sg.Delete(ctx, id)
+func (sgh *supportGroupHandler) DeleteSupportGroup(ctx context.Context, id int64) error {
+	return sgh.Delete(ctx, id)
 }
 
-func (sg *supportGroupHandler) AddServiceToSupportGroup(
+func (sgh *supportGroupHandler) AddServiceToSupportGroup(
 	ctx context.Context,
 	supportGroupId int64,
 	serviceId int64,
 ) (*entity.SupportGroup, error) {
 	op := appErrors.CallerOp()
 
-	if err := sg.DB().AddServiceToSupportGroup(supportGroupId, serviceId); err != nil {
+	if err := sgh.DB().AddServiceToSupportGroup(supportGroupId, serviceId); err != nil {
 		return nil, appErrors.InternalError(string(op), "SupportGroup", fmt.Sprint(supportGroupId), err)
 	}
 
-	sg.PushEvent(&AddServiceToSupportGroupEvent{SupportGroupID: supportGroupId, ServiceID: serviceId})
+	sgh.PushEvent(&AddServiceToSupportGroupEvent{SupportGroupID: supportGroupId, ServiceID: serviceId})
 
-	return sg.GetSupportGroup(ctx, supportGroupId)
+	return sgh.GetSupportGroup(ctx, supportGroupId)
 }
 
-func (sg *supportGroupHandler) RemoveServiceFromSupportGroup(
+func (sgh *supportGroupHandler) RemoveServiceFromSupportGroup(
 	ctx context.Context,
 	supportGroupId int64,
 	serviceId int64,
 ) (*entity.SupportGroup, error) {
 	op := appErrors.CallerOp()
 
-	if err := sg.DB().RemoveServiceFromSupportGroup(supportGroupId, serviceId); err != nil {
+	if err := sgh.DB().RemoveServiceFromSupportGroup(supportGroupId, serviceId); err != nil {
 		return nil, appErrors.InternalError(string(op), "SupportGroup", fmt.Sprint(supportGroupId), err)
 	}
 
-	sg.PushEvent(&RemoveServiceFromSupportGroupEvent{SupportGroupID: supportGroupId, ServiceID: serviceId})
+	sgh.PushEvent(&RemoveServiceFromSupportGroupEvent{SupportGroupID: supportGroupId, ServiceID: serviceId})
 
-	return sg.GetSupportGroup(ctx, supportGroupId)
+	return sgh.GetSupportGroup(ctx, supportGroupId)
 }
 
-func (sg *supportGroupHandler) AddUserToSupportGroup(
+func (sgh *supportGroupHandler) AddUserToSupportGroup(
 	ctx context.Context,
 	supportGroupId int64,
 	userId int64,
 ) (*entity.SupportGroup, error) {
 	op := appErrors.CallerOp()
 
-	if err := sg.DB().AddUserToSupportGroup(supportGroupId, userId); err != nil {
+	if err := sgh.DB().AddUserToSupportGroup(supportGroupId, userId); err != nil {
 		return nil, appErrors.InternalError(string(op), "SupportGroup", fmt.Sprint(supportGroupId), err)
 	}
 
-	sg.PushEvent(&AddUserToSupportGroupEvent{SupportGroupID: supportGroupId, UserID: userId})
+	sgh.PushEvent(&AddUserToSupportGroupEvent{SupportGroupID: supportGroupId, UserID: userId})
 
-	return sg.GetSupportGroup(ctx, supportGroupId)
+	return sgh.GetSupportGroup(ctx, supportGroupId)
 }
 
-func (sg *supportGroupHandler) RemoveUserFromSupportGroup(
+func (sgh *supportGroupHandler) RemoveUserFromSupportGroup(
 	ctx context.Context,
 	supportGroupId int64,
 	userId int64,
 ) (*entity.SupportGroup, error) {
 	op := appErrors.CallerOp()
 
-	if err := sg.DB().RemoveUserFromSupportGroup(supportGroupId, userId); err != nil {
+	if err := sgh.DB().RemoveUserFromSupportGroup(supportGroupId, userId); err != nil {
 		return nil, appErrors.InternalError(string(op), "SupportGroup", fmt.Sprint(supportGroupId), err)
 	}
 
-	sg.PushEvent(&RemoveUserFromSupportGroupEvent{SupportGroupID: supportGroupId, UserID: userId})
+	sgh.PushEvent(&RemoveUserFromSupportGroupEvent{SupportGroupID: supportGroupId, UserID: userId})
 
-	return sg.GetSupportGroup(ctx, supportGroupId)
+	return sgh.GetSupportGroup(ctx, supportGroupId)
 }
 
-func (sg *supportGroupHandler) ListSupportGroupCcrns(
+func (sgh *supportGroupHandler) ListSupportGroupCcrns(
 	ctx context.Context,
 	filter *entity.SupportGroupFilter,
 	options *entity.ListOptions,
 ) ([]string, error) {
 	op := appErrors.CallerOp()
 
-	ccrns, err := sg.DB().GetSupportGroupCcrns(ctx, filter)
+	ccrns, err := sgh.DB().GetSupportGroupCcrns(ctx, filter)
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "SupportGroupCcrns", "", err)
 	}
 
-	sg.PushEvent(&ListSupportGroupCcrnsEvent{Filter: filter, Options: options, Ccrns: ccrns})
+	sgh.PushEvent(&ListSupportGroupCcrnsEvent{Filter: filter, Options: options, Ccrns: ccrns})
 
 	return ccrns, nil
 }

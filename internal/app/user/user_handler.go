@@ -17,17 +17,17 @@ type userHandler struct {
 	common.BaseHandler[*entity.User, entity.UserResult, *entity.UserFilter]
 }
 
-func NewUserHandler(handlerContext common.HandlerContext) UserHandler {
+func NewUserHandler(hc common.HandlerContext) UserHandler {
 	return &userHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.User, entity.UserResult, *entity.UserFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.User, entity.UserResult, *entity.UserFilter]{
 			Op:              appErrors.Op("userHandler"),
 			Entity:          "Users",
 			CursorEntity:    "UserCursors",
 			CountEntity:     "UserCount",
-			GetFn:           handlerContext.DB.GetUsers,
-			CursorsFn:       handlerContext.DB.GetAllUserCursors,
-			CountFn:         handlerContext.DB.CountUsers,
-			Authz:           handlerContext.Authz,
+			GetFn:           hc.DB.GetUsers,
+			CursorsFn:       hc.DB.GetAllUserCursors,
+			CountFn:         hc.DB.CountUsers,
+			Authz:           hc.Authz,
 			AuthzObjectType: openfga.TypeSupportGroup,
 			AuthzApplyFn: func(f *entity.UserFilter, ids []*int64) {
 				f.SupportGroupId = common.CombineFilterWithAccessibleIds(f.SupportGroupId, ids)
@@ -35,19 +35,16 @@ func NewUserHandler(handlerContext common.HandlerContext) UserHandler {
 			ListEventFn: func(f *entity.UserFilter, o *entity.ListOptions, r *entity.List[entity.UserResult]) any {
 				return &ListUsersEvent{Filter: f, Options: o, Users: r}
 			},
-			CreateFn:      handlerContext.DB.CreateUser,
-			CreateEventFn: func(user *entity.User) event.Event { return &CreateUserEvent{User: user} },
-			UpdateFn:      handlerContext.DB.UpdateUser,
-			UpdateEventFn: func(user *entity.User) event.Event { return &UpdateUserEvent{User: user} },
-			ConvertResult: func(userResult entity.UserResult) *entity.User { return userResult.User },
-			DeleteFn:      handlerContext.DB.DeleteUser,
+			CreateFn:      hc.DB.CreateUser,
+			CreateEventFn: func(u *entity.User) event.Event { return &CreateUserEvent{User: u} },
+			UpdateFn:      hc.DB.UpdateUser,
+			UpdateEventFn: func(u *entity.User) event.Event { return &UpdateUserEvent{User: u} },
+			ConvertResult: func(ur entity.UserResult) *entity.User { return ur.User },
+			DeleteFn:      hc.DB.DeleteUser,
 			DeleteEventFn: func(id int64) event.Event { return &DeleteUserEvent{UserID: id} },
-			Auditor:       handlerContext.Auditor,
+			Auditor:       hc.Auditor,
 
 			CreateIdFilter: func(id int64) *entity.UserFilter { return &entity.UserFilter{Id: []*int64{&id}} },
-			CreateUniqueFilter: func(user *entity.User) *entity.UserFilter {
-				return &entity.UserFilter{UniqueUserID: []*string{&user.UniqueUserID}}
-			},
 		}),
 	}
 }

@@ -181,7 +181,7 @@ var _ = Describe("When listing Remediations", Label("app", "ListRemediations"), 
 			Expect(appErr.ID).To(Equal(""), "should have empty ID for list operation")
 			Expect(
 				appErr.Op,
-			).To(Equal("remediationHandler.ListRemediations"), "should include operation")
+			).To(Equal("BaseHandler[...].List"), "should include operation")
 			Expect(
 				appErr.Err.Error(),
 			).To(ContainSubstring("database connection failed"), "should contain original error message")
@@ -228,7 +228,7 @@ var _ = Describe("When listing Remediations", Label("app", "ListRemediations"), 
 			Expect(appErr.ID).To(Equal(""), "should have empty ID for list operation")
 			Expect(
 				appErr.Op,
-			).To(Equal("remediationHandler.ListRemediations"), "should include operation")
+			).To(Equal("BaseHandler[...].List"), "should include operation")
 		})
 	})
 })

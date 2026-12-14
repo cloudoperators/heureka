@@ -6,8 +6,8 @@ package entity
 type BaseIssueRepository struct {
 	Metadata
 	Id            int64          `json:"id"`
-	Name          string         `json:"name"`
-	Url           string         `json:"url"`
+	Name          string         `json:"name,omitempty"`
+	Url           string         `json:"url,omitempty"`
 	IssueVariants []IssueVariant `json:"issue_variants,omitempty"`
 	Services      []Service      `json:"services,omitempty"`
 }

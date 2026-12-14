@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	applog "github.com/cloudoperators/heureka/internal/app/logging"
 	"github.com/cloudoperators/heureka/internal/cache"
 	"github.com/cloudoperators/heureka/internal/database"
@@ -22,13 +23,24 @@ type issueHandler struct {
 	common.BaseHandler[*entity.Issue, entity.IssueResult, *entity.IssueFilter]
 }
 
-func NewIssueHandler(handlerContext common.HandlerContext) IssueHandler {
+func NewIssueHandler(hc common.HandlerContext) IssueHandler {
 	return &issueHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[*entity.Issue, entity.IssueResult, *entity.IssueFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.Issue, entity.IssueResult, *entity.IssueFilter]{
 			Op:        appErrors.Op("issueHandler"),
 			Entity:    "Issues",
-			GetFn:     handlerContext.DB.GetIssues,
-			CursorsFn: handlerContext.DB.GetAllIssueCursors,
+			GetFn:     hc.DB.GetIssues,
+			CursorsFn: hc.DB.GetAllIssueCursors,
+
+			CreateFn:      hc.DB.CreateIssue,
+			CreateEventFn: func(i *entity.Issue) event.Event { return &CreateIssueEvent{Issue: i} },
+			UpdateFn:      hc.DB.UpdateIssue,
+			UpdateEventFn: func(i *entity.Issue) event.Event { return &UpdateIssueEvent{Issue: i} },
+			ConvertResult: func(ir entity.IssueResult) *entity.Issue { return ir.Issue },
+			DeleteFn:      hc.DB.DeleteIssue,
+			DeleteEventFn: func(id int64) event.Event { return &DeleteIssueEvent{IssueID: id} },
+			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.IssueFilter { return &entity.IssueFilter{Id: []*int64{&id}} },
 		}),
 	}
 }
@@ -155,87 +167,15 @@ func (is *issueHandler) ListIssues(
 }
 
 func (is *issueHandler) CreateIssue(ctx context.Context, issue *entity.Issue) (*entity.Issue, error) {
-	op := appErrors.CallerOp()
-
-	var err error
-
-	issue.CreatedBy, err = common.GetCurrentUserId(ctx, is.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Issue", "", err)
-	}
-
-	issue.UpdatedBy = issue.CreatedBy
-
-	lo := entity.IssueListOptions{ListOptions: *entity.NewListOptions()}
-
-	existing, err := is.ListIssues(ctx, &entity.IssueFilter{PrimaryName: []*string{&issue.PrimaryName}}, &lo)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Issue", "", err)
-	}
-
-	if len(existing.Elements) > 0 {
-		return nil, appErrors.AlreadyExistsError(string(op), "Issue", issue.PrimaryName)
-	}
-
-	newIssue, err := is.DB().CreateIssue(issue)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Issue", "", err)
-	}
-
-	is.PushEvent(&CreateIssueEvent{Issue: newIssue})
-
-	return newIssue, nil
+	return is.Create(ctx, issue)
 }
 
 func (is *issueHandler) UpdateIssue(ctx context.Context, issue *entity.Issue) (*entity.Issue, error) {
-	op := appErrors.CallerOp()
-	id := strconv.FormatInt(issue.Id, 10)
-
-	var err error
-
-	issue.UpdatedBy, err = common.GetCurrentUserId(ctx, is.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Issue", id, err)
-	}
-
-	if err = is.DB().UpdateIssue(issue); err != nil {
-		return nil, appErrors.InternalError(string(op), "Issue", id, err)
-	}
-
-	lo := entity.IssueListOptions{ListOptions: *entity.NewListOptions()}
-
-	result, err := is.ListIssues(ctx, &entity.IssueFilter{Id: []*int64{&issue.Id}}, &lo)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Issue", id, err)
-	}
-
-	if len(result.Elements) != 1 {
-		return nil, appErrors.E(op, "Issue", id, appErrors.Internal,
-			fmt.Sprintf("unexpected result count: %d", len(result.Elements)))
-	}
-
-	updatedIssue := result.Elements[0].Issue
-	is.PushEvent(&UpdateIssueEvent{Issue: updatedIssue})
-
-	return updatedIssue, nil
+	return is.Update(ctx, issue)
 }
 
 func (is *issueHandler) DeleteIssue(ctx context.Context, id int64) error {
-	op := appErrors.CallerOp()
-	idStr := strconv.FormatInt(id, 10)
-
-	userId, err := common.GetCurrentUserId(ctx, is.DB())
-	if err != nil {
-		return appErrors.InternalError(string(op), "Issue", idStr, err)
-	}
-
-	if err = is.DB().DeleteIssue(id, userId); err != nil {
-		return appErrors.InternalError(string(op), "Issue", idStr, err)
-	}
-
-	is.PushEvent(&DeleteIssueEvent{IssueID: id})
-
-	return nil
+	return is.Delete(ctx, id)
 }
 
 func (is *issueHandler) AddComponentVersionToIssue(

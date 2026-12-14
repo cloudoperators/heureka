@@ -16,6 +16,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
+	"github.com/sapcc/go-api-declarations/cadf"
 	"github.com/sirupsen/logrus"
 )
 
@@ -43,6 +44,7 @@ func NewComponentInstanceHandler(hc common.HandlerContext) ComponentInstanceHand
 			},
 			DeleteFn:      hc.DB.DeleteComponentInstance,
 			DeleteEventFn: func(id int64) event.Event { return &DeleteComponentInstanceEvent{ComponentInstanceID: id} },
+			Auditor:       hc.Auditor,
 		}),
 	}
 }
@@ -98,9 +100,7 @@ func (ci *componentInstanceHandler) CreateComponentInstance(
 		return nil, wrappedErr
 	}
 
-	var err error
-
-	componentInstance.CreatedBy, err = common.GetCurrentUserId(ctx, ci.DB())
+	userId, err := common.GetCurrentUserId(ctx, ci.DB())
 	if err != nil {
 		wrappedErr := appErrors.InternalError(string(op), "ComponentInstance", "", err)
 		applog.LogError(logrus.StandardLogger(), wrappedErr, logrus.Fields{
@@ -111,7 +111,8 @@ func (ci *componentInstanceHandler) CreateComponentInstance(
 		return nil, wrappedErr
 	}
 
-	componentInstance.UpdatedBy = componentInstance.CreatedBy
+	componentInstance.SetCreatedBy(userId)
+	componentInstance.SetUpdatedBy(userId)
 
 	newComponentInstance, err := ci.DB().CreateComponentInstance(componentInstance)
 	if err != nil {
@@ -159,6 +160,10 @@ func (ci *componentInstanceHandler) CreateComponentInstance(
 
 	ci.PushEvent(&CreateComponentInstanceEvent{ComponentInstance: newComponentInstance})
 
+	if err = ci.PushAuditEvent(ctx, cadf.CreateAction, userId, "ComponentInstance", componentInstance); err != nil {
+		return nil, appErrors.E(op, "ComponentInstance", appErrors.Internal, "audit event could not be send")
+	}
+
 	return newComponentInstance, nil
 }
 
@@ -183,12 +188,12 @@ func (ci *componentInstanceHandler) UpdateComponentInstance(
 
 	id := strconv.FormatInt(componentInstance.Id, 10)
 
-	var err error
-
-	componentInstance.UpdatedBy, err = common.GetCurrentUserId(ctx, ci.DB())
+	userId, err := common.GetCurrentUserId(ctx, ci.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "ComponentInstance", id, err)
 	}
+
+	componentInstance.SetUpdatedBy(userId)
 
 	if err = ci.DB().UpdateComponentInstance(componentInstance); err != nil {
 		return nil, appErrors.InternalError(string(op), "ComponentInstance", id, err)
@@ -213,6 +218,10 @@ func (ci *componentInstanceHandler) UpdateComponentInstance(
 
 	updatedComponentInstance := result.Elements[0].ComponentInstance
 	ci.PushEvent(&UpdateComponentInstanceEvent{ComponentInstance: updatedComponentInstance})
+
+	if err = ci.PushAuditEvent(ctx, cadf.UpdateAction, userId, "ComponentInstance", componentInstance); err != nil {
+		return nil, appErrors.E(op, "ComponentInstance", appErrors.Internal, "audit event could not be send")
+	}
 
 	return updatedComponentInstance, nil
 }

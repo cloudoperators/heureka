@@ -5,7 +5,6 @@ package component
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
 	"github.com/cloudoperators/heureka/internal/app/event"
@@ -37,8 +36,16 @@ func NewComponentHandler(hc common.HandlerContext) ComponentHandler {
 			ListEventFn: func(f *entity.ComponentFilter, o *entity.ListOptions, r *entity.List[entity.ComponentResult]) any {
 				return &ListComponentsEvent{Filter: f, Options: o, Components: r}
 			},
+			CreateFn:      hc.DB.CreateComponent,
+			CreateEventFn: func(c *entity.Component) event.Event { return &CreateComponentEvent{Component: c} },
+			UpdateFn:      hc.DB.UpdateComponent,
+			UpdateEventFn: func(c *entity.Component) event.Event { return &UpdateComponentEvent{Component: c} },
+			ConvertResult: func(cr entity.ComponentResult) *entity.Component { return cr.Component },
 			DeleteFn:      hc.DB.DeleteComponent,
 			DeleteEventFn: func(id int64) event.Event { return &DeleteComponentEvent{ComponentID: id} },
+			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.ComponentFilter { return &entity.ComponentFilter{Id: []*int64{&id}} },
 		}),
 	}
 }
@@ -55,78 +62,14 @@ func (ch *componentHandler) CreateComponent(
 	ctx context.Context,
 	component *entity.Component,
 ) (*entity.Component, error) {
-	op := appErrors.CallerOp()
-
-	f := &entity.ComponentFilter{
-		CCRN: []*string{&component.CCRN},
-	}
-
-	var err error
-
-	component.CreatedBy, err = common.GetCurrentUserId(ctx, ch.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Component", "", err)
-	}
-
-	component.UpdatedBy = component.CreatedBy
-
-	lo := entity.NewListOptions()
-
-	components, err := ch.ListComponents(ctx, f, lo)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Component", "", err)
-	}
-
-	if len(components.Elements) > 0 {
-		return nil, appErrors.AlreadyExistsError(string(op), "Component", component.CCRN)
-	}
-
-	newComponent, err := ch.DB().CreateComponent(component)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Component", "", err)
-	}
-
-	ch.PushEvent(&CreateComponentEvent{Component: newComponent})
-
-	return newComponent, nil
+	return ch.Create(ctx, component)
 }
 
 func (ch *componentHandler) UpdateComponent(
 	ctx context.Context,
 	component *entity.Component,
 ) (*entity.Component, error) {
-	op := appErrors.CallerOp()
-
-	var err error
-
-	component.UpdatedBy, err = common.GetCurrentUserId(ctx, ch.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Component", "", err)
-	}
-
-	err = ch.DB().UpdateComponent(component)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Component", "", err)
-	}
-
-	lo := entity.NewListOptions()
-
-	componentResult, err := ch.ListComponents(
-		ctx,
-		&entity.ComponentFilter{Id: []*int64{&component.Id}},
-		lo,
-	)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Component", "", err)
-	}
-
-	if len(componentResult.Elements) != 1 {
-		return nil, appErrors.InternalError(string(op), "Component", "", fmt.Errorf("unexpected result count: %d", len(componentResult.Elements)))
-	}
-
-	ch.PushEvent(&UpdateComponentEvent{Component: component})
-
-	return componentResult.Elements[0].Component, nil
+	return ch.Update(ctx, component)
 }
 
 func (ch *componentHandler) DeleteComponent(ctx context.Context, id int64) error {

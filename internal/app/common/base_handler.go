@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -56,8 +57,7 @@ type BaseConfig[ET entity.Entity, R entity.HasCursor, F entity.Filter] struct {
 	DeleteFn      func(id, userId int64) error
 	DeleteEventFn func(id int64) event.Event
 
-	CreateIdFilter     func(id int64) F
-	CreateUniqueFilter func(et ET) F
+	CreateIdFilter func(id int64) F
 
 	Authz                 openfga.Authorization
 	AuthzObjectType       openfga.ObjectType
@@ -208,59 +208,53 @@ func (b *BaseHandler[ET, R, F]) List(
 }
 
 func (b *BaseHandler[ET, R, F]) Create(ctx context.Context, et ET) (ET, error) {
+	op := appErrors.CallerOp()
+
 	var zero ET
 
 	userId, err := GetCurrentUserId(ctx, b.db)
 	if err != nil {
-		return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
 	}
 
 	et.SetCreatedBy(userId)
 	et.SetUpdatedBy(userId)
 
-	if b.cfg.CreateUniqueFilter != nil {
-		existing, err := b.List(
-			ctx,
-			b.cfg.CreateUniqueFilter(et),
-			entity.NewListOptions(),
-		)
-		if err != nil {
-			return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
-		}
-
-		if len(existing.Elements) > 0 {
-			return zero, appErrors.AlreadyExistsError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10))
-		}
-	}
-
 	newEt, err := b.cfg.CreateFn(et)
 	if err != nil {
-		return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		duplicateEntryError := &database.DuplicateEntryDatabaseError{}
+		if errors.As(err, &duplicateEntryError) {
+			return zero, appErrors.AlreadyExistsError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10))
+		}
+
+		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
 	}
 
 	if b.cfg.CreateEventFn != nil {
 		b.PushEvent(b.cfg.CreateEventFn(newEt))
 	}
 
-	if err = b.pushAuditEvent(ctx, cadf.CreateAction, userId, b.cfg.Entity, et); err != nil {
-		return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+	if err = b.PushAuditEvent(ctx, cadf.CreateAction, userId, b.cfg.Entity, et); err != nil {
+		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
 	}
 
 	return newEt, nil
 }
 
 func (b *BaseHandler[ET, R, F]) Update(ctx context.Context, et ET) (ET, error) {
+	op := appErrors.CallerOp()
+
 	var zero ET
 
 	userId, err := GetCurrentUserId(ctx, b.db)
 	if err != nil {
-		return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
 	}
 
 	et.SetUpdatedBy(userId)
 
 	if err := b.cfg.UpdateFn(et); err != nil {
-		return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
 	}
 
 	result, err := b.List(
@@ -269,19 +263,19 @@ func (b *BaseHandler[ET, R, F]) Update(ctx context.Context, et ET) (ET, error) {
 		entity.NewListOptions(),
 	)
 	if err != nil {
-		return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
 	}
 
 	if len(result.Elements) != 1 {
-		return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
 	}
 
 	if b.cfg.UpdateEventFn != nil {
 		b.PushEvent(b.cfg.UpdateEventFn(et))
 	}
 
-	if err = b.pushAuditEvent(ctx, cadf.UpdateAction, userId, b.cfg.Entity, et); err != nil {
-		return zero, appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+	if err = b.PushAuditEvent(ctx, cadf.UpdateAction, userId, b.cfg.Entity, et); err != nil {
+		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
 	}
 
 	return b.cfg.ConvertResult(result.Elements[0]), nil
@@ -289,26 +283,28 @@ func (b *BaseHandler[ET, R, F]) Update(ctx context.Context, et ET) (ET, error) {
 
 // Delete is the canonical delete implementation: gets the current user, calls DeleteFn, and pushes DeleteEventFn.
 func (b *BaseHandler[ET, R, F]) Delete(ctx context.Context, id int64) error {
+	op := appErrors.CallerOp()
+
 	userId, err := GetCurrentUserId(ctx, b.db)
 	if err != nil {
-		return appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
+		return appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
 	}
 
 	item, err := b.getAuditItemIfNeeded(ctx, id)
 	if err != nil {
-		return appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
+		return appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
 	}
 
 	if err := b.cfg.DeleteFn(id, userId); err != nil {
-		return appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
+		return appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
 	}
 
 	if b.cfg.DeleteEventFn != nil {
 		b.PushEvent(b.cfg.DeleteEventFn(id))
 	}
 
-	if err := b.pushAuditEvent(ctx, cadf.DeleteAction, userId, b.cfg.Entity, item); err != nil {
-		return appErrors.InternalError(string(b.cfg.Op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
+	if err := b.PushAuditEvent(ctx, cadf.DeleteAction, userId, b.cfg.Entity, item); err != nil {
+		return appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
 	}
 
 	return nil
@@ -331,7 +327,7 @@ func (b *BaseHandler[ET, R, F]) getAuditItemIfNeeded(ctx context.Context, id int
 	return result.Elements[0], nil
 }
 
-func (b *BaseHandler[ET, R, F]) pushAuditEvent(ctx context.Context, action cadf.Action, issuerId int64, name string, et any) error {
+func (b *BaseHandler[ET, R, F]) PushAuditEvent(ctx context.Context, action cadf.Action, issuerId int64, name string, et any) error {
 	if b.auditor == nil || b.auditor == audittools.NewNullAuditor() { // Skip fast if not configured
 		return nil
 	}

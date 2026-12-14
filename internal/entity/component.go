@@ -6,11 +6,11 @@ package entity
 type Component struct {
 	Metadata
 	Id           int64  `json:"id"`
-	CCRN         string `json:"ccrn"`
-	Type         string `json:"type"`
-	Repository   string `json:"repository"`
-	Organization string `json:"organization"`
-	Url          string `json:"url"`
+	CCRN         string `json:"ccrn,omitempty"`
+	Type         string `json:"type,omitempty"`
+	Repository   string `json:"repository,omitempty"`
+	Organization string `json:"organization,omitempty"`
+	Url          string `json:"url,omitempty"`
 }
 
 func (c *Component) GetId() int64 {
