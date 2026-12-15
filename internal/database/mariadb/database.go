@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/cloudoperators/heureka/internal/database/querycounter"
@@ -479,34 +480,35 @@ func NewTimeRangeFilterProperty[T any](column string, param func(T) *entity.Time
 	}
 }
 
-// validateJsonFilterAttrs returns an error if any JSON key is not a valid JSONPath identifier.
-func validateJsonFilterAttrs(j *entity.Json) ([]util.JsonAttribute, error) {
-	attrs := util.SeparateJsonAttributes(*j)
-	for _, a := range attrs {
-		if !util.IsValidJsonPathKey(a.Key) {
-			return nil, fmt.Errorf("invalid JSON filter key %q", a.Key)
-		}
+func sortedJsonEntries(j *entity.Json) (keys []string, values []any) {
+	if j == nil {
+		return
 	}
 
-	return attrs, nil
+	for k := range *j {
+		keys = append(keys, k)
+	}
+
+	sort.Strings(keys)
+
+	values = make([]any, len(keys))
+
+	for i, k := range keys {
+		values[i] = (*j)[k]
+	}
+
+	return keys, values
 }
 
 func buildJsonFilterQuery(filter []*entity.Json, column string, op string) string {
 	var conFilQueries []string
 
 	for _, conFil := range filter {
-		attrs, err := validateJsonFilterAttrs(conFil)
-		if err != nil {
-			logrus.WithError(err).Warning("Skipping JSON filter entry with invalid key")
-			continue
-		}
+		keys, _ := sortedJsonEntries(conFil)
 
 		var queries []string
-		for _, conAttr := range attrs {
-			queries = append(
-				queries,
-				fmt.Sprintf("JSON_VALUE(%s, '$.%s') = ?", column, conAttr.Key),
-			)
+		for range keys {
+			queries = append(queries, fmt.Sprintf("JSON_CONTAINS(%s, JSON_OBJECT(?, ?), '$')", column))
 		}
 
 		if len(queries) > 0 {
@@ -521,13 +523,9 @@ func buildJsonQueryParameters(params []any, filter []*entity.Json) []any {
 	var conQueryParams []any
 
 	for _, conFil := range filter {
-		attrs, err := validateJsonFilterAttrs(conFil)
-		if err != nil {
-			continue
-		}
-
-		for _, conAttr := range attrs {
-			conQueryParams = append(conQueryParams, conAttr.Attr)
+		keys, values := sortedJsonEntries(conFil)
+		for i, k := range keys {
+			conQueryParams = append(conQueryParams, k, values[i])
 		}
 	}
 
