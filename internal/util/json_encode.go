@@ -5,19 +5,7 @@ package util
 
 import (
 	"encoding/json"
-	"fmt"
-	"regexp"
-	"sort"
 )
-
-// jsonPathKeyPattern enforces ECMAScript identifier rules: each dot-separated segment must start
-// with a letter or underscore; array-index notation ([N]) is also permitted.
-var jsonPathKeyPattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_\-]*((\.[a-zA-Z_][a-zA-Z0-9_\-]*)|(\[\d+\]))*$`)
-
-// IsValidJsonPathKey returns true if key is safe to interpolate into a SQL JSONPath expression.
-func IsValidJsonPathKey(key string) bool {
-	return key != "" && jsonPathKeyPattern.MatchString(key)
-}
 
 func ConvertStrToJsonNoError(jsonStr *string) *map[string]any {
 	if jsonStr == nil {
@@ -55,48 +43,4 @@ func ConvertJsonPointerToValue(jsonVar *map[string]any) map[string]any {
 	}
 
 	return *jsonVar
-}
-
-type JsonAttribute struct {
-	Key  string
-	Attr any
-}
-
-func SeparateJsonAttributes(jsonVar map[string]any) []JsonAttribute {
-	return separateJsonAttributesRecursive(jsonVar, "")
-}
-
-func separateJsonAttributesRecursive(jsonVar any, prefix string) []JsonAttribute {
-	attributes := []JsonAttribute{}
-
-	switch v := jsonVar.(type) {
-	case map[string]any:
-		var mapKeys []string
-		for k := range v {
-			mapKeys = append(mapKeys, k)
-		}
-
-		sort.Strings(mapKeys)
-
-		for _, k := range mapKeys {
-			fullKey := k
-			if prefix != "" {
-				fullKey = fmt.Sprintf("%s.%s", prefix, k)
-			}
-
-			attributes = append(attributes, separateJsonAttributesRecursive(v[k], fullKey)...)
-		}
-	case []any:
-		for i, item := range v {
-			fullKey := fmt.Sprintf("%s[%d]", prefix, i)
-			attributes = append(attributes, separateJsonAttributesRecursive(item, fullKey)...)
-		}
-	default:
-		attributes = append(attributes, JsonAttribute{
-			Key:  prefix,
-			Attr: v,
-		})
-	}
-
-	return attributes
 }
