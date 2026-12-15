@@ -8,8 +8,15 @@ RUN curl -sSLo /tmp/linkerd-await https://github.com/linkerd/linkerd-await/relea
     chmod 755 /tmp/linkerd-await
 
 FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27 AS builder
+WORKDIR /go/src/github.com/cloudoperators/heureka
+# The scanner module requires the parent heureka module via `replace => ../..`
+# (it imports github.com/cloudoperators/heureka/pkg/util), so the parent module
+# files must be in the build context for `go build` to resolve the replace.
+# Build context is the repo root (Makefile / release.yaml use `context: .`).
+COPY go.mod go.sum ./
+COPY pkg ./pkg
+COPY scanner/k8s-assets ./scanner/k8s-assets
 WORKDIR /go/src/github.com/cloudoperators/heureka/scanner/k8s-assets
-ADD ./scanner/k8s-assets .
 RUN CGO_ENABLED=0 go build -o /go/bin/heureka-scanner-k8s-assets main.go
 
 FROM --platform=${BUILDPLATFORM:-linux/amd64} gcr.io/distroless/static-debian12:nonroot
