@@ -4,10 +4,12 @@
 package e2e_test
 
 import (
+	"database/sql"
 	"fmt"
 	"time"
 
 	"github.com/cloudoperators/heureka/internal/database/mariadb"
+	dbtest "github.com/cloudoperators/heureka/internal/database/mariadb/test"
 	e2e_common "github.com/cloudoperators/heureka/internal/e2e/common"
 	"github.com/cloudoperators/heureka/internal/server"
 	"github.com/cloudoperators/heureka/internal/util"
@@ -41,6 +43,18 @@ var _ = Describe("Getting access via API", Label("e2e", "OidcAuthorization"), fu
 
 		queryUrl = fmt.Sprintf("http://localhost:%s/query", cfg.Port)
 		s = e2e_common.NewRunningServer(cfg)
+
+		// The OIDC auth method resolves the token's subject against a real DB
+		// user (middleware.NewDbUserResolver), so a user whose unique_user_id
+		// matches the token subject must exist or authentication returns 401.
+		seeder, err := dbtest.NewDatabaseSeeder(cfg)
+		Expect(err).To(BeNil())
+
+		oidcUser := dbtest.NewFakeUser()
+		oidcUser.UniqueUserID = sql.NullString{String: "dummyUserName", Valid: true}
+		_, err = seeder.InsertFakeUser(oidcUser)
+		Expect(err).To(BeNil())
+		seeder.CloseDbConnection()
 
 		oidcTokenStringHandler = test.CreateOidcTokenStringHandler(
 			cfg.AuthOidcUrl,
@@ -134,7 +148,7 @@ var _ = Describe("Getting access via API", Label("e2e", "OidcAuthorization"), fu
 				Expect(resp.StatusCode).To(Equal(401))
 				test.ExpectErrorMessage(
 					resp,
-					"OidcAuthMethod(oidc: id token signed with unsupported algorithm, expected [\"RS256\"] got \"HS256\")",
+					"OidcAuthMethod(oidc: malformed jwt: unexpected signature algorithm \"HS256\"; expected [\"RS256\"])",
 				)
 			})
 		},
