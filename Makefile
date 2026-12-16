@@ -76,7 +76,7 @@ mockery: install-build-dependencies
 install-build-dependencies:
 	go install github.com/vektra/mockery/v3@v3.8.1
 	go install github.com/onsi/ginkgo/v2/ginkgo
-	go install github.com/99designs/gqlgen@v0.17.95
+	go install github.com/99designs/gqlgen@v0.17.98
 
 test-all: mockery gqlgen install-build-dependencies
 	ginkgo -r
