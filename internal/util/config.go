@@ -44,6 +44,7 @@ type Config struct {
 	// json:"discoverySchedule"`
 	SeedMode                 bool   `envconfig:"SEED_MODE"                   default:"false"         json:"seedMode"              required:"false"`
 	AuthTokenSecret          string `envconfig:"AUTH_TOKEN_SECRET"                                   json:"-"                     required:"false"`
+	AuthTokenSecrets         string `envconfig:"AUTH_TOKEN_SECRETS"                                  json:"-"                     required:"false"`
 	AuthOidcClientId         string `envconfig:"AUTH_OIDC_CLIENT_ID"                                 json:"-"                     required:"false"`
 	AuthOidcUrl              string `envconfig:"AUTH_OIDC_URL"                                       json:"-"                     required:"false"`
 	AuthzOpenFgaApiUrl       string `envconfig:"AUTHZ_FGA_API_URL"                                   json:"-"                     required:"false"`

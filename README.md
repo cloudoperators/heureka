@@ -59,7 +59,7 @@ LOG_PRETTY_PRINT=true
 SEED_MODE=false
 ```
 
-To enable JWT token authentication, define `AUTH_TOKEN_SECRET` environment variable. Those variable is read by application on startup to start token validation middleware.
+To enable JWT token authentication, define `AUTH_TOKEN_SECRET` environment variable. This variable is read by application on startup to start token validation middleware. `AUTH_TOKEN_SECRETS` is available for reducing downtime associated with token rotation, by accepting the new and old secret temporarily, until the old secret is removed
 
 ### Docker
 
