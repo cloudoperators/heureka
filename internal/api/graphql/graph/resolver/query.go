@@ -180,6 +180,10 @@ func (r *queryResolver) IssueTrends(ctx context.Context, filter model.IssueTrend
 	return baseResolver.IssueTrendBaseResolver(r.App, ctx, &filter)
 }
 
+func (r *queryResolver) Recommendations(ctx context.Context, filter *model.RecommendationFilter) (*model.RecommendationList, error) {
+	return baseResolver.RecommendationBaseResolver(r.App, ctx, filter)
+}
+
 func (r *Resolver) Query() graph.QueryResolver { return &queryResolver{r} }
 
 type queryResolver struct{ *Resolver }

@@ -20,7 +20,8 @@ import (
 )
 
 const (
-	rottenVulnerabilityStatus = "Rotten"
+	RottenVulnerabilityStatus = "Rotten"
+	CleanVulnerabilityStatus  = "Clean"
 )
 
 type Processor struct {
@@ -164,7 +165,7 @@ func (p *Processor) ProcessManifest(
 		&client.ComponentVersionInput{
 			Version:     manifest.Digest,
 			ComponentId: componentId,
-			EndOfLife:   manifest.VulnerabilityStatus == rottenVulnerabilityStatus,
+			EndOfLife:   manifest.VulnerabilityStatus == RottenVulnerabilityStatus,
 		},
 	)
 	if err != nil {
@@ -180,6 +181,46 @@ func (p *Processor) ProcessManifest(
 	}).Info("ComponentVersion created")
 
 	return componentVersion, nil
+}
+
+// EnsureCandidateComponentVersion returns the ComponentVersion for a candidate (newer, not
+// necessarily deployed) image version, creating it if absent. It is idempotent across scanner runs:
+// a candidate is keyed by its digest (stored in Version), and Tag carries the human-readable version
+// so the recommendations layer can match it. Unlike ProcessManifest it also records
+// Tag/Repository/Organization.
+func (p *Processor) EnsureCandidateComponentVersion(
+	componentId, digest, tag, repository, organization string,
+	endOfLife bool,
+) (*client.ComponentVersion, error) {
+	if existing, err := p.GetComponentVersions(componentId); err != nil {
+		log.WithError(err).Warn("Could not list existing ComponentVersions; attempting create")
+	} else {
+		for _, cv := range existing {
+			if cv.Version == digest {
+				return cv, nil
+			}
+		}
+	}
+
+	r, err := client.CreateComponentVersion(
+		context.Background(),
+		*p.Client,
+		&client.ComponentVersionInput{
+			Version:      digest,
+			ComponentId:  componentId,
+			Tag:          tag,
+			Repository:   repository,
+			Organization: organization,
+			EndOfLife:    endOfLife,
+		},
+	)
+	if err != nil {
+		log.WithError(err).Error("Error while creating candidate ComponentVersion")
+
+		return nil, err
+	}
+
+	return r.GetCreateComponentVersion(), nil
 }
 
 func (p *Processor) ProcessReport(report models.TrivyReport, componentVersionId string) {

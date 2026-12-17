@@ -71,7 +71,8 @@ type HeurekaEntity interface {
 		PatchResult |
 		Comment |
 		CommentResult |
-		IssueTrendBucket
+		IssueTrendBucket |
+		SystemicCVEAggregate
 }
 
 type HeurekaFilter interface {
