@@ -97,18 +97,24 @@ func (tam *TokenAuthMethod) Verify(c *gin.Context) error {
 func (tam *TokenAuthMethod) parseTokenWithClaims(tokenString string) (*TokenClaims, error) {
 	for _, secret := range tam.secrets {
 		claims := &TokenClaims{}
+
 		token, err := jwt.ParseWithClaims(tokenString, claims, func(t *jwt.Token) (any, error) {
-			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+			_, ok := t.Method.(*jwt.SigningMethodHMAC)
+
+			if !ok {
 				return nil, fmt.Errorf("invalid JWT signing method")
 			}
+
 			return secret, nil
 		})
+
 		if err == nil && token.Valid {
 			return claims, nil
 		}
 	}
 
 	tam.logger.Warn("JWT does not match any configured secret")
+
 	return nil, verifyError(tokenAuthMethodName, fmt.Errorf("invalid token"))
 }
 
