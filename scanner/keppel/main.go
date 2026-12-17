@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/cloudoperators/heureka/scanners/keppel/client"
+	"github.com/cloudoperators/heureka/scanners/keppel/models"
 	"github.com/cloudoperators/heureka/scanners/keppel/processor"
 	"github.com/cloudoperators/heureka/scanners/keppel/scanner"
 	"github.com/kelseyhightower/envconfig"
@@ -167,6 +168,65 @@ func processComponent(
 		return fmt.Errorf("cannot extract image information from component ccrn: %w", err)
 	}
 
+	// Determine the highest semantic-version tag currently available in the
+	// registry for this image and record it on every ComponentVersion, so the
+	// API can report whether a running version is outdated. This is done before
+	// manifest processing so a later end-of-life update is not overwritten.
+	// Skip this entirely for components whose CCRN points to a different
+	// registry: ListTags always queries the configured Keppel instance, so
+	// querying it for a foreign-registry path would write that instance's
+	// latest tag onto an unrelated component.
+	if !keppelScanner.OwnsRegistry(imageInfo.Registry) {
+		log.WithFields(log.Fields{
+			"registry":  imageInfo.Registry,
+			"component": comp.Ccrn,
+		}).Debug("Skipping latest-version update: component belongs to a different registry")
+	} else {
+		manifests, err := keppelScanner.ListManifests(imageInfo.Account, imageInfo.FullRepository())
+		if err != nil {
+			log.WithFields(log.Fields{
+				"account":    imageInfo.Account,
+				"repository": imageInfo.FullRepository(),
+			}).WithError(err).Warn("Could not list manifests; skipping latest-version update for component")
+		} else {
+			for _, cv := range comp.ComponentVersions.Edges {
+				// Prefer semver; fall back to a digest-diff against the "latest"
+				// tag for images that carry no comparable semver. See
+				// processor.ResolveVersionStatus for the exact rules and the
+				// accepted "different != newer" limitation of the fallback.
+				st := processor.ResolveVersionStatus(manifests, cv.Node.Version)
+				if err := keppelProcessor.UpdateComponentVersionLatestVersion(
+					ctx,
+					cv.Node.Id,
+					st.LatestVersion,
+					st.IsOutdated,
+					cv.Node.EndOfLife,
+				); err != nil {
+					log.WithError(err).Error("Could not update ComponentVersion latest version")
+				}
+			}
+
+			// Scan the candidate (highest-semver) version itself so Heureka has its
+			// vulnerability set — the proof that an upgrade actually resolves a CVE.
+			var allTags []models.Tag
+			for _, m := range manifests {
+				allTags = append(allTags, m.Tags...)
+			}
+
+			latestVersion := processor.HighestSemverTag(allTags)
+			if keppelScanner.ScanCandidateVersions && latestVersion != "" {
+				if err := scanCandidateVersion(
+					imageInfo, comp.Id, latestVersion, manifests, keppelScanner, keppelProcessor,
+				); err != nil {
+					log.WithFields(log.Fields{
+						"component":     comp.Ccrn,
+						"latestVersion": latestVersion,
+					}).WithError(err).Warn("Could not scan candidate (latest) version")
+				}
+			}
+		}
+	}
+
 	for _, cv := range comp.ComponentVersions.Edges {
 		manifestInfo := ManifestInfo{
 			ComponentID:      comp.Id,
@@ -238,6 +298,112 @@ func HandleImageManifests(
 		}
 		HandleImageManifests(ctx, childInfo, keppelScanner, keppelProcessor)
 	}
+	return nil
+}
+
+// scanCandidateVersion ingests the vulnerability data of the candidate (highest-semver) version so
+// a recommendation can prove whether upgrading to it resolves a CVE. The report comes from Keppel's
+// existing per-digest Trivy endpoint — the candidate is already a manifest in the registry. The
+// manifest's VulnerabilityStatus decides the outcome:
+//   - scored (Low..Critical/Rotten): create the candidate ComponentVersion and ingest its report.
+//   - Clean: create the ComponentVersion with no issue links (clean by construction).
+//   - Pending/Error/Unsupported: do NOT create a ComponentVersion — an empty one would be
+//     indistinguishable from "clean" and produce a false fix claim; leave it for a later run.
+func scanCandidateVersion(
+	imageInfo scanner.ImageInfo,
+	componentId string,
+	latestTag string,
+	manifests []models.Manifest,
+	keppelScanner *scanner.Scanner,
+	keppelProcessor *processor.Processor,
+) error {
+	var listed *models.Manifest
+	for i := range manifests {
+		for _, t := range manifests[i].Tags {
+			if t.Name == latestTag {
+				listed = &manifests[i]
+
+				break
+			}
+		}
+
+		if listed != nil {
+			break
+		}
+	}
+
+	if listed == nil {
+		return nil // the latest tag is not among the listed manifests
+	}
+
+	account := imageInfo.Account
+	repo := imageInfo.FullRepository()
+
+	// Resolve to a concrete single-arch manifest (authoritative status + digest).
+	manifest, err := keppelScanner.GetManifest(account, repo, listed.Digest)
+	if err != nil {
+		return fmt.Errorf("couldn't get candidate manifest: %w", err)
+	}
+
+	targetDigest := listed.Digest
+	status := manifest.VulnerabilityStatus
+
+	if len(manifest.Children) > 0 {
+		var child *models.Manifest
+		for i := range manifest.Children {
+			if manifest.Children[i].Platform.Architecture == "amd64" {
+				child = &manifest.Children[i]
+
+				break
+			}
+		}
+
+		if child == nil {
+			return nil // no amd64 child to scan
+		}
+
+		childManifest, err := keppelScanner.GetManifest(account, repo, child.Digest)
+		if err != nil {
+			return fmt.Errorf("couldn't get candidate child manifest: %w", err)
+		}
+
+		targetDigest = child.Digest
+		status = childManifest.VulnerabilityStatus
+	}
+
+	// Pending/Error/Unsupported: no usable scan yet — do not create a ComponentVersion.
+	if status != processor.CleanVulnerabilityStatus && !isVulnerabilityStatusValid(status) {
+		return nil
+	}
+
+	candidate, err := keppelProcessor.EnsureCandidateComponentVersion(
+		componentId,
+		targetDigest,
+		latestTag,
+		repo,
+		imageInfo.Organization,
+		status == processor.RottenVulnerabilityStatus,
+	)
+	if err != nil {
+		return err
+	}
+
+	// Clean: the candidate carries no vulnerabilities — nothing to ingest.
+	if status == processor.CleanVulnerabilityStatus {
+		return nil
+	}
+
+	trivyReport, err := keppelScanner.GetTrivyReport(account, repo, targetDigest)
+	if err != nil {
+		return fmt.Errorf("couldn't get candidate trivy report: %w", err)
+	}
+
+	if trivyReport == nil {
+		return fmt.Errorf("candidate trivy report is nil")
+	}
+
+	keppelProcessor.ProcessReport(*trivyReport, candidate.Id)
+
 	return nil
 }
 

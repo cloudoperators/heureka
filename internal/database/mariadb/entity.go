@@ -5,6 +5,7 @@ package mariadb
 
 import (
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/cloudoperators/heureka/internal/entity"
@@ -248,7 +249,8 @@ type DatabaseRow interface {
 		RowComposite |
 		PatchRow |
 		CommentRow |
-		IssueTrendBucketRow
+		IssueTrendBucketRow |
+		SystemicCVEAggregateRow
 }
 
 type RatingCount struct {
@@ -774,22 +776,40 @@ func (cr *ComponentRow) FromComponent(c *entity.Component) {
 }
 
 type ComponentVersionRow struct {
-	Id           sql.NullInt64  `db:"componentversion_id"           json:"id"`
-	Version      sql.NullString `db:"componentversion_version"      json:"version"`
-	Tag          sql.NullString `db:"componentversion_tag"          json:"tag"`
-	Repository   sql.NullString `db:"componentversion_repository"   json:"repository"`
-	Organization sql.NullString `db:"componentversion_organization" json:"organization"`
-	ComponentId  sql.NullInt64  `db:"componentversion_component_id"`
-	CreatedAt    sql.NullTime   `db:"componentversion_created_at"   json:"created_at"`
-	CreatedBy    sql.NullInt64  `db:"componentversion_created_by"   json:"created_by"`
-	DeletedAt    sql.NullTime   `db:"componentversion_deleted_at"   json:"deleted_at"`
-	UpdatedAt    sql.NullTime   `db:"componentversion_updated_at"   json:"updated_at"`
-	UpdatedBy    sql.NullInt64  `db:"componentversion_updated_by"   json:"updated_by"`
-	EndOfLife    sql.NullBool   `db:"componentversion_end_of_life"  json:"end_of_life"`
+	Id            sql.NullInt64  `db:"componentversion_id"           json:"id"`
+	Version       sql.NullString `db:"componentversion_version"      json:"version"`
+	Tag           sql.NullString `db:"componentversion_tag"          json:"tag"`
+	Repository    sql.NullString `db:"componentversion_repository"   json:"repository"`
+	Organization  sql.NullString `db:"componentversion_organization" json:"organization"`
+	ComponentId   sql.NullInt64  `db:"componentversion_component_id"`
+	CreatedAt     sql.NullTime   `db:"componentversion_created_at"   json:"created_at"`
+	CreatedBy     sql.NullInt64  `db:"componentversion_created_by"   json:"created_by"`
+	DeletedAt     sql.NullTime   `db:"componentversion_deleted_at"   json:"deleted_at"`
+	UpdatedAt     sql.NullTime   `db:"componentversion_updated_at"   json:"updated_at"`
+	UpdatedBy     sql.NullInt64  `db:"componentversion_updated_by"   json:"updated_by"`
+	EndOfLife     sql.NullBool   `db:"componentversion_end_of_life"  json:"end_of_life"`
+	LatestVersion sql.NullString `db:"componentversion_latest_version" json:"latest_version"`
+	IsOutdated    sql.NullBool   `db:"componentversion_is_outdated"  json:"is_outdated"`
 }
 
 func (cvr ComponentVersionRow) AsComponentVersion() entity.ComponentVersion {
 	endOfLife := GetBoolValue(cvr.EndOfLife)
+
+	var latestVersion *string
+
+	if cvr.LatestVersion.Valid {
+		v := cvr.LatestVersion.String
+		latestVersion = &v
+	}
+
+	// IsOutdated is tri-state: NULL means "not comparable", so leave it nil
+	// rather than coercing to false.
+	var isOutdated *bool
+
+	if cvr.IsOutdated.Valid {
+		b := cvr.IsOutdated.Bool
+		isOutdated = &b
+	}
 
 	return entity.ComponentVersion{
 		Id:           GetInt64Value(cvr.Id),
@@ -805,7 +825,9 @@ func (cvr ComponentVersionRow) AsComponentVersion() entity.ComponentVersion {
 			UpdatedAt: GetTimeValue(cvr.UpdatedAt),
 			UpdatedBy: GetInt64Value(cvr.UpdatedBy),
 		},
-		EndOfLife: &endOfLife,
+		EndOfLife:     &endOfLife,
+		LatestVersion: latestVersion,
+		IsOutdated:    isOutdated,
 	}
 }
 
@@ -814,6 +836,16 @@ func (cvr *ComponentVersionRow) FromComponentVersion(cv *entity.ComponentVersion
 
 	if cv.EndOfLife != nil {
 		cvr.EndOfLife = sql.NullBool{Bool: *cv.EndOfLife, Valid: true}
+	}
+
+	cvr.LatestVersion = sql.NullString{Valid: false}
+	if cv.LatestVersion != nil {
+		cvr.LatestVersion = sql.NullString{String: *cv.LatestVersion, Valid: true}
+	}
+
+	cvr.IsOutdated = sql.NullBool{Valid: false}
+	if cv.IsOutdated != nil {
+		cvr.IsOutdated = sql.NullBool{Bool: *cv.IsOutdated, Valid: true}
 	}
 
 	cvr.Id = sql.NullInt64{Int64: cv.Id, Valid: true}
@@ -1384,5 +1416,46 @@ func (r *IssueTrendBucketRow) AsIssueTrendBucket() entity.IssueTrendBucket {
 		None:       GetInt64Value(r.None),
 		Total:      GetInt64Value(r.Total),
 		Remediated: GetInt64Value(r.Remediated),
+	}
+}
+
+type SystemicCVEAggregateRow struct {
+	IssueId          sql.NullInt64  `db:"issue_id"`
+	CveName          sql.NullString `db:"cve"`
+	ComponentId      sql.NullInt64  `db:"component_id"`
+	ComponentCCRN    sql.NullString `db:"component_ccrn"`
+	MaxSeverity      sql.NullString `db:"max_severity"`
+	AffectedServices sql.NullInt64  `db:"affected_services"`
+	AffectedRegions  sql.NullString `db:"affected_regions"`
+	Critical         sql.NullInt64  `db:"critical_count"`
+	High             sql.NullInt64  `db:"high_count"`
+	Medium           sql.NullInt64  `db:"medium_count"`
+	Low              sql.NullInt64  `db:"low_count"`
+	None             sql.NullInt64  `db:"none_count"`
+	Total            sql.NullInt64  `db:"total_count"`
+}
+
+func (r *SystemicCVEAggregateRow) AsSystemicCVEAggregate() entity.SystemicCVEAggregate {
+	var regions []string
+	if r.AffectedRegions.Valid && r.AffectedRegions.String != "" {
+		regions = strings.Split(r.AffectedRegions.String, ",")
+	}
+
+	return entity.SystemicCVEAggregate{
+		IssueId:               GetInt64Value(r.IssueId),
+		CveName:               GetStringValue(r.CveName),
+		ComponentId:           GetInt64Value(r.ComponentId),
+		ComponentCCRN:         GetStringValue(r.ComponentCCRN),
+		MaxSeverity:           GetStringValue(r.MaxSeverity),
+		AffectedServicesCount: GetInt64Value(r.AffectedServices),
+		AffectedRegions:       regions,
+		Counts: entity.IssueSeverityCounts{
+			Critical: GetInt64Value(r.Critical),
+			High:     GetInt64Value(r.High),
+			Medium:   GetInt64Value(r.Medium),
+			Low:      GetInt64Value(r.Low),
+			None:     GetInt64Value(r.None),
+			Total:    GetInt64Value(r.Total),
+		},
 	}
 }

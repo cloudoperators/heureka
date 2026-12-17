@@ -124,6 +124,10 @@ takes precedence. Manifest response headers (`X-Keppel-Vulnerability-Status`,
   when `SEED_MODE=true`, so re-run the scanners afterwards.)
 - **`scan-keppel-local` sets `KEPPEL_FQDN_ALIASES=docker.io`** so the scanner's `OwnsRegistry`
   check passes for the `docker.io/*` components created by k8s-assets — that's what exercises
-  the available-version-update feature (`ListTags` → highest semver). The mock's `_manifests`
-  listing returns tags `1.0.0 / 2.0.5 / 2.3.1 / latest`, so `latestVersion` becomes `2.3.1`.
+  the available-version-update feature. The mock's `_manifests` listing models a small repo
+  whose `latest` tag sits on the `2.3.1` manifest (older `2.0.5` / `1.0.0` on their own
+  digests), so the scanner records `latestVersion = 2.3.1`. Because the k8s-assets components
+  carry real image digests that never equal the mock's digests, floating-tag / no-semver
+  workloads (e.g. a pod on `:latest`) are reported `isOutdated = true` via the no-semver
+  digest-diff fallback (the running digest differs from the `latest`-tagged digest).
 

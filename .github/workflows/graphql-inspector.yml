@@ -13,14 +13,14 @@ jobs:
     steps:
       - name: Generate GitHub App Token
         id: github-app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
           app-id: ${{ secrets.CLOUDOPERATOR_APP_ID }}
           private-key: ${{ secrets.CLOUDOPERATOR_APP_PRIVATE_KEY }}
           permission-pull-requests: write
           
       - name: Checkout base branch (main)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.base_ref }}
           path: base-branch
@@ -31,7 +31,7 @@ jobs:
           cat base-branch/internal/api/graphql/graph/schema/*.graphqls > .github/schemas/old-schema.graphql
 
       - name: Checkout PR branch
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: pr-branch
 
@@ -40,7 +40,7 @@ jobs:
           cat pr-branch/internal/api/graphql/graph/schema/*.graphqls > .github/schemas/new-schema.graphql
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '18'
 
@@ -86,7 +86,7 @@ jobs:
       - name: Generate breaking changes report and send Slack notification
         if: steps.schema-check.outputs.has_any_changes == 'true'
         id: generate-report
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ steps.github-app-token.outputs.token }}
           script: |
@@ -185,7 +185,7 @@ jobs:
       - name: Check for approval label
         if: steps.schema-check.outputs.has_changes == 'true'
         id: check-label
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -206,10 +206,15 @@ jobs:
 
       - name: Send notification to Slack
         if: steps.schema-check.outputs.has_any_changes == 'true'
-        uses: rtCamp/action-slack-notify@v2
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        with:
+          webhook-type: incoming-webhook
+          payload: |
+            {
+              "text": ${{ toJSON(steps.generate-report.outputs.slack_message) }}
+            }
         env:
-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_HEUREKA_DEV }}
-          SLACK_MESSAGE: ${{ steps.generate-report.outputs.slack_message }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_HEUREKA_DEV }}
 
       - name: Fail if breaking changes are not approved
         if: steps.schema-check.outputs.has_changes == 'true' && steps.check-label.outputs.approved != 'true'

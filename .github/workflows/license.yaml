@@ -4,7 +4,40 @@ on:
     types: [opened, synchronize, reopened]
 
 jobs:
-  build-license-eye:
+  check-license:
+    name: Check LicenseEye
+    runs-on: ubuntu-latest
     permissions:
-      contents: write # Only used when `apply_header: true` else the permission is `read` see: https://github.com/cloudoperators/common/blob/8f15c13b6f4c1631c7e6f6dff5c3300452e9b5b6/.github/workflows/shared-license.yaml#L21-L22
-    uses: cloudoperators/common/.github/workflows/shared-license.yaml@main
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check license headers
+        run: |
+          go install github.com/apache/skywalking-eyes/cmd/license-eye@v0.9.0
+          "$(go env GOPATH)/bin/license-eye" -c .github/licenserc.yaml header check
+
+  apply-license:
+    name: Apply LicenseEye
+    needs: check-license
+    if: failure() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+
+      - name: Fix license headers
+        run: |
+          go install github.com/apache/skywalking-eyes/cmd/license-eye@v0.9.0
+          "$(go env GOPATH)/bin/license-eye" -c .github/licenserc.yaml header fix
+
+      - name: Commit changes
+        run: |
+          git config user.name "License Bot"
+          git config user.email "license_bot@github.com"
+          git diff --quiet || (git commit -sam "Automatic application of license header" && git push)

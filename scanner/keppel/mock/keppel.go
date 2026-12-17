@@ -15,6 +15,11 @@ import (
 	"github.com/cloudoperators/heureka/scanners/keppel/models"
 )
 
+// candidateManifestDigest is the digest the _manifests listing advertises for the newer tags
+// (2.3.1 etc.). Its Trivy report deliberately omits the deployed CVEs so a local scan of the
+// candidate version demonstrates a provable fix (FIXED_IN_LATEST).
+const candidateManifestDigest = "sha256:aaaa000000000000000000000000000000000000000000000000000000000001"
+
 // keppelHandler serves the four Keppel endpoints the scanner calls. Repository
 // names can contain slashes (organization/repo), which net/http path wildcards
 // don't match, so we route by inspecting the path instead of registering
@@ -34,7 +39,14 @@ func keppelHandler() http.Handler {
 		case strings.HasPrefix(path, "/keppel/v1/accounts/") && strings.HasSuffix(path, "/repositories"):
 			writeJSON(w, http.StatusOK, repositoriesResponse())
 		case strings.HasPrefix(path, "/keppel/v1/accounts/") && strings.HasSuffix(path, "/trivy_report"):
-			writeJSON(w, http.StatusOK, trivyResponse())
+			// Per-digest reports: the candidate (newer) version is clean of the deployed CVEs.
+			trimmed := strings.TrimSuffix(path, "/trivy_report")
+			digest := trimmed[strings.LastIndex(trimmed, "/_manifests/")+len("/_manifests/"):]
+			if digest == candidateManifestDigest {
+				writeJSON(w, http.StatusOK, candidateTrivyResponse())
+			} else {
+				writeJSON(w, http.StatusOK, trivyResponse())
+			}
 		case strings.HasPrefix(path, "/keppel/v1/accounts/") && strings.HasSuffix(path, "/_manifests"):
 			// Tag listing used by the scanner's ListTags (available-version-update
 			// feature). Returns one non-truncated page of manifests carrying tags.
@@ -95,22 +107,37 @@ func manifestResponse() models.ManifestResponse {
 	return v
 }
 
-// manifestListResponse answers the paginated _manifests listing used by
-// ListTags. It returns one non-truncated page of manifests whose Tags include
-// several semantic versions (plus a floating "latest" that HighestSemverTag
-// ignores), so the scanner records 2.3.1 as the available latest version.
+// manifestListResponse answers the paginated _manifests listing used by the
+// scanner's ListManifests (the available-version-update feature). It models a
+// small repo whose "latest" tag points at the newest release:
+//
+//   - the scanner records the highest semver tag (2.3.1) as the display
+//     "latest version"; and
+//   - because "latest" sits on a specific digest, a running image whose digest
+//     differs from it is reported outdated via the no-semver digest-diff
+//     fallback (see processor.ResolveVersionStatus). Locally the k8s-assets
+//     components carry real image digests that never equal the mock's digests,
+//     so floating-tag/no-semver workloads come back outdated here.
 func manifestListResponse() models.ManifestResponse {
 	v := models.ManifestResponse{
 		Truncated: false,
 		Manifests: []models.Manifest{
+			// Newest release: "latest" resolves here, also tagged 2.3.1.
 			{
-				Digest: "sha256:aaaa000000000000000000000000000000000000000000000000000000000001",
+				Digest: candidateManifestDigest,
 				Tags: []models.Tag{
-					{Name: "1.0.0"},
 					{Name: "2.3.1"},
-					{Name: "2.0.5"},
 					{Name: "latest"},
 				},
+			},
+			// Older releases, each on its own digest.
+			{
+				Digest: "sha256:bbbb000000000000000000000000000000000000000000000000000000000002",
+				Tags:   []models.Tag{{Name: "2.0.5"}},
+			},
+			{
+				Digest: "sha256:cccc000000000000000000000000000000000000000000000000000000000003",
+				Tags:   []models.Tag{{Name: "1.0.0"}},
 			},
 		},
 	}
@@ -121,6 +148,44 @@ func manifestListResponse() models.ManifestResponse {
 func trivyResponse() models.TrivyReport {
 	v := defaultTrivyReport()
 	mustOverride("trivy_report", &v)
+	return v
+}
+
+// candidateTrivyResponse is the report for the newer candidate version. It omits the deployed CVEs
+// (Log4Shell / curl) and carries one unrelated low finding, so the scanner records the candidate as
+// genuinely scanned yet clean of the systemic CVEs — the basis for a FIXED_IN_LATEST recommendation.
+func candidateTrivyResponse() models.TrivyReport {
+	v := models.TrivyReport{
+		SchemaVersion: 2,
+		CreatedAt:     time.Now().UTC(),
+		ArtifactName:  "mock-account/mock-repo:2.3.1",
+		ArtifactType:  "container_image",
+		Results: []types.Result{
+			{
+				Target: "mock-account/mock-repo:2.3.1 (debian 12)",
+				Vulnerabilities: []types.DetectedVulnerability{
+					{
+						VulnerabilityID:  "CVE-2024-00001",
+						PkgName:          "zlib",
+						InstalledVersion: "1.3",
+						PrimaryURL:       "https://nvd.nist.gov/vuln/detail/CVE-2024-00001",
+						Vulnerability: dbtypes.Vulnerability{
+							Title:       "Minor zlib issue",
+							Description: "Mock low severity finding present only on the newer candidate version.",
+							Severity:    "LOW",
+							CVSS: dbtypes.VendorCVSS{
+								"nvd": dbtypes.CVSS{
+									V3Vector: "CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:N/A:N",
+									V3Score:  2.5,
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	mustOverride("trivy_report_candidate", &v)
 	return v
 }
 

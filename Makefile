@@ -76,7 +76,7 @@ mockery: install-build-dependencies
 install-build-dependencies:
 	go install github.com/vektra/mockery/v3@v3.8.1
 	go install github.com/onsi/ginkgo/v2/ginkgo
-	go install github.com/99designs/gqlgen@v0.17.95
+	go install github.com/99designs/gqlgen@v0.17.98
 
 test-all: mockery gqlgen install-build-dependencies
 	ginkgo -r
@@ -250,6 +250,7 @@ scan-keppel-local:
 		KEPPEL_USERNAME=dummy KEPPEL_PASSWORD=dummy KEPPEL_USER_DOMAIN=dummy \
 		KEPPEL_DOMAIN=dummy KEPPEL_PROJECT=dummy \
 		HEUREKA_URL=http://localhost/query \
+		SCAN_CANDIDATE_VERSIONS=true \
 		LOG_LEVEL=debug \
 		go run .
 
