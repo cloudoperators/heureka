@@ -27,15 +27,20 @@ type Authz struct {
 
 // Creates new Authorization implement using OpenFGA
 func NewAuthz(l *logrus.Logger, cfg *util.Config) Authorization {
-	fgaClient, err := client.NewSdkClient(&client.ClientConfiguration{
+	clientConfig := &client.ClientConfiguration{
 		ApiUrl: cfg.AuthzOpenFgaApiUrl,
-		Credentials: &credentials.Credentials{
+	}
+
+	if cfg.AuthzOpenFgaApiToken != "" {
+		clientConfig.Credentials = &credentials.Credentials{
 			Method: credentials.CredentialsMethodApiToken,
 			Config: &credentials.Config{
 				ApiToken: cfg.AuthzOpenFgaApiToken,
 			},
-		},
-	})
+		}
+	}
+
+	fgaClient, err := client.NewSdkClient(clientConfig)
 	if err != nil {
 		l.Error("Could not initialize OpenFGA client: ", err)
 		return nil
