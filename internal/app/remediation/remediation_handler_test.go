@@ -39,7 +39,7 @@ var (
 )
 
 var _ = BeforeSuite(func() {
-	cfg := common.GetTestConfig(false)
+	cfg := common.GetRevokedAuthzTestConfig()
 	authz = openfga.NewAuthorizationHandler(cfg, false)
 	db := mocks.NewMockDatabase(GinkgoT())
 	er = event.NewEventRegistry(db, authz)

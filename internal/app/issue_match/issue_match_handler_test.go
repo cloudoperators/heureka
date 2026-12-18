@@ -25,6 +25,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/entity"
 	"github.com/cloudoperators/heureka/internal/entity/test"
 	"github.com/cloudoperators/heureka/internal/mocks"
+	ofgap "github.com/cloudoperators/heureka/pkg/openfga"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/stretchr/testify/mock"
@@ -35,21 +36,32 @@ func TestIssueMatchHandler(t *testing.T) {
 	RunSpecs(t, "IssueMatch Service Test Suite")
 }
 
+const enableAuthzLogs = false
+
 var (
-	handlerContext common.HandlerContext
-	cfg            *util.Config
+	handlerContext  common.HandlerContext
+	cfg             *util.Config
+	openfgaProvider *ofgap.Provider
 )
 
 var _ = BeforeSuite(func() {
-	authEnabled := false
-	cfg = common.GetTestConfig(authEnabled)
-	enableLogs := false
-	authz := openfga.NewAuthorizationHandler(cfg, enableLogs)
+	openfgaProvider = ofgap.NewProvider()
+	Expect(openfgaProvider.Start()).To(Succeed())
+
+	cfg = common.GetRevokedAuthzTestConfig()
+	authz := openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 	handlerContext = common.HandlerContext{
 		Cache: nil,
 		Authz: authz,
 	}
-	handlerContext.Authz.RemoveAllRelations()
+	Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
+})
+
+var _ = AfterSuite(func() {
+	if openfgaProvider != nil {
+		Expect(openfgaProvider.Stop()).To(Succeed())
+		openfgaProvider = nil
+	}
 })
 
 func getIssueMatchFilter() *entity.IssueMatchFilter {
@@ -254,17 +266,13 @@ var _ = Describe("When listing IssueMatches", Label("app", "ListIssueMatches"), 
 
 	Context("when authz is enabled", func() {
 		BeforeEach(func() {
-			authEnabled := true
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		AfterEach(func() {
-			authEnabled := false
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetRevokedAuthzTestConfig()
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		Context("and the user has no access to any issue matches", func() {
@@ -362,8 +370,7 @@ var _ = Describe("When listing IssueMatches", Label("app", "ListIssueMatches"), 
 						},
 					}
 
-					err := handlerContext.Authz.AddRelationBulk(relations)
-					Expect(err).To(BeNil(), "no error should be thrown when adding relations")
+					Expect(handlerContext.Authz.AddRelationBulk(relations)).To(Succeed())
 				})
 
 				It("should return the expected issue match in the result", func() {
@@ -400,7 +407,7 @@ var _ = Describe("When creating IssueMatch", Label("app", "CreateIssueMatch"), f
 	BeforeEach(func() {
 		db = mocks.NewMockDatabase(GinkgoT())
 		er = event.NewEventRegistry(db, handlerContext.Authz)
-		handlerContext.Authz.RemoveAllRelations()
+		Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
 
 		issueMatch = test.NewFakeIssueMatch()
 		ivFilter = entity.NewIssueVariantFilter()
@@ -478,18 +485,13 @@ var _ = Describe("When creating IssueMatch", Label("app", "CreateIssueMatch"), f
 
 	Context("when authz is enabled", func() {
 		BeforeEach(func() {
-			authEnabled := true
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		AfterEach(func() {
-			// Reset authz to disabled after finishing tests
-			authEnabled := false
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetRevokedAuthzTestConfig()
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		Context("when handling a CreateIssueMatchEvent", func() {
@@ -536,7 +538,7 @@ var _ = Describe("When updating IssueMatch", Label("app", "UpdateIssueMatch"), f
 	BeforeEach(func() {
 		db = mocks.NewMockDatabase(GinkgoT())
 		er = event.NewEventRegistry(db, handlerContext.Authz)
-		handlerContext.Authz.RemoveAllRelations()
+		Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
 
 		issueMatch = test.NewFakeIssueMatchResult()
 		first := 10
@@ -592,18 +594,13 @@ var _ = Describe("When updating IssueMatch", Label("app", "UpdateIssueMatch"), f
 
 	Context("when authz is enabled", func() {
 		BeforeEach(func() {
-			authEnabled := true
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		AfterEach(func() {
-			// Reset authz to disabled after finishing tests
-			authEnabled := false
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetRevokedAuthzTestConfig()
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		Context("when handling an UpdateIssueMatchEvent", func() {
@@ -621,7 +618,7 @@ var _ = Describe("When updating IssueMatch", Label("app", "UpdateIssueMatch"), f
 					ObjectId:   openfga.ObjectIdFromInt(imFake.Id),
 				}
 
-				handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{initialRelation})
+				Expect(handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{initialRelation})).To(Succeed())
 
 				// Prepare the update event with the new component_instance id
 				imFake.ComponentInstanceId = newComponentInstanceId
@@ -669,7 +666,7 @@ var _ = Describe("When deleting IssueMatch", Label("app", "DeleteIssueMatch"), f
 	BeforeEach(func() {
 		db = mocks.NewMockDatabase(GinkgoT())
 		er = event.NewEventRegistry(db, handlerContext.Authz)
-		handlerContext.Authz.RemoveAllRelations()
+		Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
 
 		id = 1
 		first := 10
@@ -705,18 +702,13 @@ var _ = Describe("When deleting IssueMatch", Label("app", "DeleteIssueMatch"), f
 
 	Context("when authz is enabled", func() {
 		BeforeEach(func() {
-			authEnabled := true
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		AfterEach(func() {
-			// Reset authz to disabled after finishing tests
-			authEnabled := false
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetRevokedAuthzTestConfig()
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		Context("when handling a DeleteIssueMatchEvent", func() {
@@ -752,7 +744,7 @@ var _ = Describe("When deleting IssueMatch", Label("app", "DeleteIssueMatch"), f
 						},
 					}
 
-					handlerContext.Authz.AddRelationBulk(relations)
+					Expect(handlerContext.Authz.AddRelationBulk(relations)).To(Succeed())
 
 					// get the number of relations before deletion
 					relCountBefore := 0

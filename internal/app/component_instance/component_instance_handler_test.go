@@ -21,6 +21,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/mocks"
 	"github.com/cloudoperators/heureka/internal/openfga"
 	"github.com/cloudoperators/heureka/internal/util"
+	ofgap "github.com/cloudoperators/heureka/pkg/openfga"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/samber/lo"
@@ -32,21 +33,32 @@ func TestComponentInstanceHandler(t *testing.T) {
 	RunSpecs(t, "Component Instance Service Test Suite")
 }
 
+const enableAuthzLogs = false
+
 var (
-	handlerContext common.HandlerContext
-	cfg            *util.Config
+	handlerContext  common.HandlerContext
+	cfg             *util.Config
+	openfgaProvider *ofgap.Provider
 )
 
 var _ = BeforeSuite(func() {
-	authEnabled := false
-	cfg = common.GetTestConfig(authEnabled)
-	enableLogs := false
-	authz := openfga.NewAuthorizationHandler(cfg, enableLogs)
+	openfgaProvider = ofgap.NewProvider()
+	Expect(openfgaProvider.Start()).To(Succeed())
+
+	cfg = common.GetRevokedAuthzTestConfig()
+	authz := openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 	handlerContext = common.HandlerContext{
 		Cache: nil,
 		Authz: authz,
 	}
-	handlerContext.Authz.RemoveAllRelations()
+	Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
+})
+
+var _ = AfterSuite(func() {
+	if openfgaProvider != nil {
+		Expect(openfgaProvider.Stop()).To(Succeed())
+		openfgaProvider = nil
+	}
 })
 
 func componentInstanceFilter() *entity.ComponentInstanceFilter {
@@ -280,17 +292,13 @@ var _ = Describe(
 
 		Context("when authz is enabled", func() {
 			BeforeEach(func() {
-				authEnabled := true
-				cfg = common.GetTestConfig(authEnabled)
-				enableLogs := false
-				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+				cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 			})
 
 			AfterEach(func() {
-				authEnabled := false
-				cfg = common.GetTestConfig(authEnabled)
-				enableLogs := false
-				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+				cfg = common.GetRevokedAuthzTestConfig()
+				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 			})
 
 			Context("and the user has no access to any services", func() {
@@ -377,8 +385,7 @@ var _ = Describe(
 							},
 						}
 
-						err := handlerContext.Authz.AddRelationBulk(relations)
-						Expect(err).To(BeNil(), "no error should be thrown when adding relations")
+						Expect(handlerContext.Authz.AddRelationBulk(relations)).To(Succeed())
 					})
 
 					It("should return the expected component instance in the result", func() {
@@ -418,7 +425,7 @@ var _ = Describe(
 			er = event.NewEventRegistry(db, handlerContext.Authz)
 			componentInstance = test.NewFakeComponentInstanceEntity()
 
-			handlerContext.Authz.RemoveAllRelations()
+			Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
 
 			handlerContext.DB = db
 			handlerContext.EventReg = er
@@ -481,18 +488,13 @@ var _ = Describe(
 
 		Context("when authz is enabled", func() {
 			BeforeEach(func() {
-				authEnabled := true
-				cfg = common.GetTestConfig(authEnabled)
-				enableLogs := false
-				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+				cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 			})
 
 			AfterEach(func() {
-				// Reset authz to disabled after finishing tests
-				authEnabled := false
-				cfg = common.GetTestConfig(authEnabled)
-				enableLogs := false
-				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+				cfg = common.GetRevokedAuthzTestConfig()
+				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 			})
 
 			Context("when handling a CreateComponentInstanceEvent", func() {
@@ -545,7 +547,7 @@ var _ = Describe(
 			er = event.NewEventRegistry(db, handlerContext.Authz)
 			componentInstance = test.NewFakeComponentInstanceResult()
 
-			handlerContext.Authz.RemoveAllRelations()
+			Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
 
 			first := 10
 			after := ""
@@ -633,18 +635,13 @@ var _ = Describe(
 
 		Context("when authz is enabled", func() {
 			BeforeEach(func() {
-				authEnabled := true
-				cfg = common.GetTestConfig(authEnabled)
-				enableLogs := false
-				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+				cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 			})
 
 			AfterEach(func() {
-				// Reset authz to disabled after finishing tests
-				authEnabled := false
-				cfg = common.GetTestConfig(authEnabled)
-				enableLogs := false
-				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+				cfg = common.GetRevokedAuthzTestConfig()
+				handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, false)
 			})
 
 			Context("when handling an UpdateComponentInstanceEvent", func() {
@@ -671,10 +668,10 @@ var _ = Describe(
 						ObjectId:   openfga.ObjectIdFromInt(oldComponentVersionId),
 					}
 
-					handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					Expect(handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
 						initialServiceRelation,
 						initialComponentVersionRelation,
-					})
+					})).To(Succeed())
 
 					// Fake update event with new service and component_version ids
 					ciFake.ServiceId = newServiceId
@@ -759,10 +756,10 @@ var _ = Describe(
 						ObjectId:   openfga.ObjectIdFromInt(oldComponentVersionId),
 					}
 
-					handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
+					Expect(handlerContext.Authz.AddRelationBulk([]openfga.RelationInput{
 						initialServiceRelation,
 						initialComponentVersionRelation,
-					})
+					})).To(Succeed())
 
 					// Fake update event with new service and component_version ids
 					ciFake.ServiceId = newServiceId
@@ -831,7 +828,7 @@ var _ = Describe(
 		BeforeEach(func() {
 			db = mocks.NewMockDatabase(GinkgoT())
 			er = event.NewEventRegistry(db, handlerContext.Authz)
-			handlerContext.Authz.RemoveAllRelations()
+			Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
 
 			id = 1
 			first := 10
@@ -882,18 +879,13 @@ var _ = Describe(
 
 			Context("when authz is enabled", func() {
 				BeforeEach(func() {
-					authEnabled := true
-					cfg = common.GetTestConfig(authEnabled)
-					enableLogs := false
-					handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+					cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+					handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 				})
 
 				AfterEach(func() {
-					// Reset authz to disabled after finishing tests
-					authEnabled := false
-					cfg = common.GetTestConfig(authEnabled)
-					enableLogs := false
-					handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+					cfg = common.GetRevokedAuthzTestConfig()
+					handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 				})
 
 				Context("when handling a DeleteComponentInstanceEvent", func() {
@@ -947,7 +939,7 @@ var _ = Describe(
 									},
 								}
 
-								handlerContext.Authz.AddRelationBulk(relations)
+								Expect(handlerContext.Authz.AddRelationBulk(relations)).To(Succeed())
 
 								// get the number of relations before deletion
 								relCountBefore := 0
