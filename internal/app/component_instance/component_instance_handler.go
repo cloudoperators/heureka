@@ -45,6 +45,10 @@ func NewComponentInstanceHandler(hc common.HandlerContext) ComponentInstanceHand
 			DeleteFn:      hc.DB.DeleteComponentInstance,
 			DeleteEventFn: func(id int64) event.Event { return &DeleteComponentInstanceEvent{ComponentInstanceID: id} },
 			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.ComponentInstanceFilter {
+				return &entity.ComponentInstanceFilter{Id: []*int64{&id}}
+			},
 		}),
 	}
 }
@@ -161,7 +165,7 @@ func (ci *componentInstanceHandler) CreateComponentInstance(
 	ci.PushEvent(&CreateComponentInstanceEvent{ComponentInstance: newComponentInstance})
 
 	if err = ci.PushAuditEvent(ctx, cadf.CreateAction, userId, "ComponentInstance", componentInstance); err != nil {
-		return nil, appErrors.E(op, "ComponentInstance", appErrors.Internal, "audit event could not be send")
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{})
 	}
 
 	return newComponentInstance, nil
@@ -220,7 +224,7 @@ func (ci *componentInstanceHandler) UpdateComponentInstance(
 	ci.PushEvent(&UpdateComponentInstanceEvent{ComponentInstance: updatedComponentInstance})
 
 	if err = ci.PushAuditEvent(ctx, cadf.UpdateAction, userId, "ComponentInstance", componentInstance); err != nil {
-		return nil, appErrors.E(op, "ComponentInstance", appErrors.Internal, "audit event could not be send")
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{})
 	}
 
 	return updatedComponentInstance, nil

@@ -92,6 +92,10 @@ func NewBaseHandler[ET entity.Entity, R entity.HasCursor, F entity.Filter](hc Ha
 		cfg.CountTTL = DefaultCacheTTL
 	}
 
+	if cfg.DeleteFn != nil && cfg.CreateIdFilter == nil {
+		panic("BaseHandler: usage of Delete operation is forbidden when CreateIdFilter is not defined")
+	}
+
 	return BaseHandler[ET, R, F]{
 		db:            hc.DB,
 		eventRegistry: hc.EventReg,
@@ -235,7 +239,7 @@ func (b *BaseHandler[ET, R, F]) Create(ctx context.Context, et ET) (ET, error) {
 	}
 
 	if err = b.PushAuditEvent(ctx, cadf.CreateAction, userId, b.cfg.Entity, et); err != nil {
-		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		applog.LogError(b.logger, err, logrus.Fields{})
 	}
 
 	return newEt, nil
@@ -267,7 +271,11 @@ func (b *BaseHandler[ET, R, F]) Update(ctx context.Context, et ET) (ET, error) {
 	}
 
 	if len(result.Elements) != 1 {
-		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		return zero, appErrors.InternalError(
+			string(op),
+			b.cfg.Entity,
+			strconv.FormatInt(et.GetId(), 10),
+			fmt.Errorf("found unexpected number of elements in database %d", len(result.Elements)))
 	}
 
 	if b.cfg.UpdateEventFn != nil {
@@ -275,7 +283,7 @@ func (b *BaseHandler[ET, R, F]) Update(ctx context.Context, et ET) (ET, error) {
 	}
 
 	if err = b.PushAuditEvent(ctx, cadf.UpdateAction, userId, b.cfg.Entity, et); err != nil {
-		return zero, appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(et.GetId(), 10), err)
+		applog.LogError(b.logger, err, logrus.Fields{})
 	}
 
 	return b.cfg.ConvertResult(result.Elements[0]), nil
@@ -304,7 +312,7 @@ func (b *BaseHandler[ET, R, F]) Delete(ctx context.Context, id int64) error {
 	}
 
 	if err := b.PushAuditEvent(ctx, cadf.DeleteAction, userId, b.cfg.Entity, item); err != nil {
-		return appErrors.InternalError(string(op), b.cfg.Entity, strconv.FormatInt(id, 10), err)
+		applog.LogError(b.logger, err, logrus.Fields{})
 	}
 
 	return nil

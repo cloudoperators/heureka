@@ -123,7 +123,7 @@ func (imh *issueMatchHandler) CreateIssueMatch(
 		&entity.SeverityFilter{IssueId: []*int64{&issueMatch.IssueId}},
 	)
 	if err != nil {
-		return nil, fmt.Errorf("could not get severity")
+		return nil, appErrors.InternalError(string(appErrors.CallerOp()), "IssueMatch", "", fmt.Errorf("could not get severity"))
 	}
 
 	issueMatch.Severity = *effectiveSeverity

@@ -41,6 +41,8 @@ func NewRemediationHandler(hc common.HandlerContext) RemediationHandler {
 			DeleteFn:      hc.DB.DeleteRemediation,
 			DeleteEventFn: func(id int64) event.Event { return &DeleteRemediationEvent{RemediationID: id} },
 			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.RemediationFilter { return &entity.RemediationFilter{Id: []*int64{&id}} },
 		}),
 	}
 }
@@ -237,7 +239,7 @@ func (rh *remediationHandler) CreateRemediation(
 	rh.PushEvent(&CreateRemediationEvent{Remediation: newRemediation})
 
 	if err = rh.PushAuditEvent(ctx, cadf.CreateAction, userId, "Remediation", newRemediation); err != nil {
-		return nil, appErrors.E(op, "Remediation", appErrors.Internal, "audit event could not be send")
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{})
 	}
 
 	return newRemediation, nil
@@ -387,7 +389,7 @@ func (rh *remediationHandler) UpdateRemediation(
 	rh.PushEvent(&UpdateRemediationEvent{Remediation: updatedRemediation})
 
 	if err = rh.PushAuditEvent(ctx, cadf.UpdateAction, userId, "Remediation", updatedRemediation); err != nil {
-		return nil, appErrors.E(op, "Remediation", appErrors.Internal, "audit event could not be send")
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{})
 	}
 
 	return updatedRemediation, nil
