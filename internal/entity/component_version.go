@@ -47,12 +47,12 @@ type ComponentVersionResult struct {
 type ComponentVersion struct {
 	Metadata
 	Id                 int64               `json:"id"`
-	Version            string              `json:"version"`
+	Version            string              `json:"version,omitempty"`
 	Component          *Component          `json:"component,omitempty"`
-	ComponentId        int64               `db:"componentversion_component_id"`
-	Tag                string              `json:"tag"`
-	Repository         string              `json:"repository"`
-	Organization       string              `json:"organization"`
+	ComponentId        int64               `db:"componentversion_component_id,omitempty"`
+	Tag                string              `json:"tag,omitempty"`
+	Repository         string              `json:"repository,omitempty"`
+	Organization       string              `json:"organization,omitempty"`
 	ComponentInstances []ComponentInstance `json:"component_instances,omitempty"`
 	Issues             []Issue             `json:"issues,omitempty"`
 	EndOfLife          *bool               `json:"end_of_life,omitempty"`

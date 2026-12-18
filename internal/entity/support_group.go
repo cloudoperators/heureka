@@ -6,7 +6,7 @@ package entity
 type SupportGroup struct {
 	Metadata
 	Id   int64  `json:"id"`
-	CCRN string `json:"ccrn"`
+	CCRN string `json:"ccrn,omitempty"`
 }
 
 func (sg *SupportGroup) GetId() int64 {

@@ -420,7 +420,6 @@ var _ = Describe("When creating Service", Label("app", "CreateService"), func() 
 
 		db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{}, nil)
 		db.On("CreateService", &service).Return(&service, nil)
-		db.On("GetServices", mock.Anything, filter, []entity.Order{}).Return([]entity.ServiceResult{}, nil)
 
 		serviceHandler = s.NewServiceHandler(handlerContext)
 		newService, err := serviceHandler.CreateService(common.NewAdminContext(), &service)

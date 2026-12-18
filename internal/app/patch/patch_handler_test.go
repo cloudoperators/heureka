@@ -161,7 +161,7 @@ var _ = Describe("When listing Patches", Label("app", "ListPatches"), func() {
 			Expect(appErr.Code).To(Equal(appErrors.Internal), "should be Internal error")
 			Expect(appErr.Entity).To(Equal("Patches"), "should reference Patches entity")
 			Expect(appErr.ID).To(Equal(""), "should have empty ID for list operation")
-			Expect(appErr.Op).To(Equal("patchHandler.ListPatches"), "should include operation")
+			Expect(appErr.Op).To(Equal("BaseHandler[...].List"), "should include operation")
 			Expect(
 				appErr.Err.Error(),
 			).To(ContainSubstring("database connection failed"), "should contain original error message")
@@ -200,7 +200,7 @@ var _ = Describe("When listing Patches", Label("app", "ListPatches"), func() {
 			Expect(appErr.Code).To(Equal(appErrors.Internal), "should be Internal error")
 			Expect(appErr.Entity).To(Equal("PatchCursors"), "should reference PatchCursors entity")
 			Expect(appErr.ID).To(Equal(""), "should have empty ID for list operation")
-			Expect(appErr.Op).To(Equal("patchHandler.ListPatches"), "should include operation")
+			Expect(appErr.Op).To(Equal("BaseHandler[...].List"), "should include operation")
 		})
 	})
 })

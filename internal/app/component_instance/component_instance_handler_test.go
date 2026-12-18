@@ -224,7 +224,7 @@ var _ = Describe(
 				Expect(appErr.ID).To(Equal(""), "should have empty ID for list operation")
 				Expect(
 					appErr.Op,
-				).To(Equal("componentInstanceHandler.ListComponentInstances"), "should include operation")
+				).To(Equal("BaseHandler[...].List"), "should include operation")
 				Expect(
 					appErr.Err.Error(),
 				).To(ContainSubstring("database connection failed"), "should contain original error message")
@@ -274,7 +274,7 @@ var _ = Describe(
 				Expect(appErr.ID).To(Equal(""), "should have empty ID for list operation")
 				Expect(
 					appErr.Op,
-				).To(Equal("componentInstanceHandler.ListComponentInstances"), "should include operation")
+				).To(Equal("BaseHandler[...].List"), "should include operation")
 			})
 		})
 

@@ -16,16 +16,17 @@ import (
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
+	"github.com/sapcc/go-api-declarations/cadf"
 	"github.com/sirupsen/logrus"
 )
 
 type componentInstanceHandler struct {
-	common.BaseHandler[entity.ComponentInstanceResult, *entity.ComponentInstanceFilter]
+	common.BaseHandler[*entity.ComponentInstance, entity.ComponentInstanceResult, *entity.ComponentInstanceFilter]
 }
 
 func NewComponentInstanceHandler(hc common.HandlerContext) ComponentInstanceHandler {
 	return &componentInstanceHandler{
-		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[entity.ComponentInstanceResult, *entity.ComponentInstanceFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.ComponentInstance, entity.ComponentInstanceResult, *entity.ComponentInstanceFilter]{
 			Op:              appErrors.Op("componentInstanceHandler"),
 			Entity:          "ComponentInstances",
 			CursorEntity:    "ComponentInstanceCursors",
@@ -42,7 +43,12 @@ func NewComponentInstanceHandler(hc common.HandlerContext) ComponentInstanceHand
 				return &ListComponentInstancesEvent{Filter: f, Options: o, ComponentInstances: r}
 			},
 			DeleteFn:      hc.DB.DeleteComponentInstance,
-			DeleteEventFn: func(id int64) any { return &DeleteComponentInstanceEvent{ComponentInstanceID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteComponentInstanceEvent{ComponentInstanceID: id} },
+			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.ComponentInstanceFilter {
+				return &entity.ComponentInstanceFilter{Id: []*int64{&id}}
+			},
 		}),
 	}
 }
@@ -52,7 +58,7 @@ func (ci *componentInstanceHandler) ListComponentInstances(
 	filter *entity.ComponentInstanceFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.ComponentInstanceResult], error) {
-	return ci.List(ctx, appErrors.CallerOp(), filter, options)
+	return ci.List(ctx, filter, options)
 }
 
 func (ci *componentInstanceHandler) CreateComponentInstance(
@@ -98,9 +104,7 @@ func (ci *componentInstanceHandler) CreateComponentInstance(
 		return nil, wrappedErr
 	}
 
-	var err error
-
-	componentInstance.CreatedBy, err = common.GetCurrentUserId(ctx, ci.DB())
+	userId, err := common.GetCurrentUserId(ctx, ci.DB())
 	if err != nil {
 		wrappedErr := appErrors.InternalError(string(op), "ComponentInstance", "", err)
 		applog.LogError(logrus.StandardLogger(), wrappedErr, logrus.Fields{
@@ -111,7 +115,8 @@ func (ci *componentInstanceHandler) CreateComponentInstance(
 		return nil, wrappedErr
 	}
 
-	componentInstance.UpdatedBy = componentInstance.CreatedBy
+	componentInstance.SetCreatedBy(userId)
+	componentInstance.SetUpdatedBy(userId)
 
 	newComponentInstance, err := ci.DB().CreateComponentInstance(componentInstance)
 	if err != nil {
@@ -159,6 +164,10 @@ func (ci *componentInstanceHandler) CreateComponentInstance(
 
 	ci.PushEvent(&CreateComponentInstanceEvent{ComponentInstance: newComponentInstance})
 
+	if err = ci.PushAuditEvent(ctx, cadf.CreateAction, userId, "ComponentInstance", componentInstance); err != nil {
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{})
+	}
+
 	return newComponentInstance, nil
 }
 
@@ -183,12 +192,12 @@ func (ci *componentInstanceHandler) UpdateComponentInstance(
 
 	id := strconv.FormatInt(componentInstance.Id, 10)
 
-	var err error
-
-	componentInstance.UpdatedBy, err = common.GetCurrentUserId(ctx, ci.DB())
+	userId, err := common.GetCurrentUserId(ctx, ci.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "ComponentInstance", id, err)
 	}
+
+	componentInstance.SetUpdatedBy(userId)
 
 	if err = ci.DB().UpdateComponentInstance(componentInstance); err != nil {
 		return nil, appErrors.InternalError(string(op), "ComponentInstance", id, err)
@@ -213,6 +222,10 @@ func (ci *componentInstanceHandler) UpdateComponentInstance(
 
 	updatedComponentInstance := result.Elements[0].ComponentInstance
 	ci.PushEvent(&UpdateComponentInstanceEvent{ComponentInstance: updatedComponentInstance})
+
+	if err = ci.PushAuditEvent(ctx, cadf.UpdateAction, userId, "ComponentInstance", componentInstance); err != nil {
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{})
+	}
 
 	return updatedComponentInstance, nil
 }

@@ -297,7 +297,6 @@ var _ = Describe("When creating Component", Label("app", "CreateComponent"), fun
 
 		db.On("GetAllUserIds", mock.Anything, mock.Anything).Return([]int64{}, nil)
 		db.On("CreateComponent", &component).Return(&component, nil)
-		db.On("GetComponents", mock.Anything, filter, []entity.Order{}).Return([]entity.ComponentResult{}, nil)
 
 		componentHandler = c.NewComponentHandler(handlerContext)
 		newComponent, err := componentHandler.CreateComponent(common.NewAdminContext(), &component)

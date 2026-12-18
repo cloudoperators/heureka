@@ -6,14 +6,14 @@ package entity
 type IssueVariant struct {
 	Metadata
 	Id                int64            `json:"id"`
-	IssueRepositoryId int64            `json:"issue_repository_id"`
-	IssueRepository   *IssueRepository `json:"issue_repository"`
-	SecondaryName     string           `json:"secondary_name"`
-	IssueId           int64            `json:"issue_id"`
-	Issue             *Issue           `json:"issue"`
-	Severity          Severity         `json:"severity"`
-	Description       string           `json:"description"`
-	ExternalUrl       string           `json:"external_url"`
+	IssueRepositoryId int64            `json:"issue_repository_id,omitempty"`
+	IssueRepository   *IssueRepository `json:"issue_repository,omitempty"`
+	SecondaryName     string           `json:"secondary_name,omitempty"`
+	IssueId           int64            `json:"issue_id,omitempty"`
+	Issue             *Issue           `json:"issue,omitempty"`
+	Severity          Severity         `json:"severity,omitempty"`
+	Description       string           `json:"description,omitempty"`
+	ExternalUrl       string           `json:"external_url,omitempty"`
 }
 
 func (iv *IssueVariant) GetId() int64 {

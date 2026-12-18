@@ -48,17 +48,17 @@ type UpdateIssueMatchInput struct {
 type IssueMatch struct {
 	Metadata
 	Id                    int64                 `json:"id"`
-	Status                IssueMatchStatusValue `json:"status"`
-	Acknowledged          bool                  `json:"acknowledged"`
+	Status                IssueMatchStatusValue `json:"status,omitempty"`
+	Acknowledged          bool                  `json:"acknowledged,omitempty"`
 	User                  *User                 `json:"user,omitempty"`
-	UserId                int64                 `json:"user_id"`
-	Severity              Severity              `json:"severity"`
+	UserId                int64                 `json:"user_id,omitempty"`
+	Severity              Severity              `json:"severity,omitempty"`
 	ComponentInstance     *ComponentInstance    `json:"component_instance,omitempty"`
-	ComponentInstanceId   int64                 `json:"component_instance_id"`
+	ComponentInstanceId   int64                 `json:"component_instance_id,omitempty"`
 	Issue                 *Issue                `json:"issue,omitempty"`
-	IssueId               int64                 `json:"issue_id"`
-	RemediationDate       time.Time             `json:"remediation_date"`
-	TargetRemediationDate time.Time             `json:"target_remediation_date"`
+	IssueId               int64                 `json:"issue_id,omitempty"`
+	RemediationDate       time.Time             `json:"remediation_date,omitempty"`
+	TargetRemediationDate time.Time             `json:"target_remediation_date,omitempty"`
 }
 
 func (im *IssueMatch) GetId() int64 {

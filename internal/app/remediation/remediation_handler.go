@@ -11,33 +11,38 @@ import (
 	"time"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	applog "github.com/cloudoperators/heureka/internal/app/logging"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
+	"github.com/sapcc/go-api-declarations/cadf"
 	"github.com/sirupsen/logrus"
 )
 
 type remediationHandler struct {
-	common.BaseHandler[entity.RemediationResult, *entity.RemediationFilter]
+	common.BaseHandler[*entity.Remediation, entity.RemediationResult, *entity.RemediationFilter]
 }
 
-func NewRemediationHandler(handlerContext common.HandlerContext) RemediationHandler {
+func NewRemediationHandler(hc common.HandlerContext) RemediationHandler {
 	return &remediationHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.RemediationResult, *entity.RemediationFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.Remediation, entity.RemediationResult, *entity.RemediationFilter]{
 			Op:           appErrors.Op("remediationHandler"),
 			Entity:       "Remediations",
 			CursorEntity: "RemediationCursors",
 			CountEntity:  "RemediationCount",
-			GetFn:        handlerContext.DB.GetRemediations,
-			CursorsFn:    handlerContext.DB.GetAllRemediationCursors,
-			CountFn:      handlerContext.DB.CountRemediations,
-			Authz:        handlerContext.Authz,
+			GetFn:        hc.DB.GetRemediations,
+			CursorsFn:    hc.DB.GetAllRemediationCursors,
+			CountFn:      hc.DB.CountRemediations,
+			Authz:        hc.Authz,
 			ListEventFn: func(f *entity.RemediationFilter, o *entity.ListOptions, r *entity.List[entity.RemediationResult]) any {
 				return &ListRemediationsEvent{Filter: f, Options: o, Remediations: r}
 			},
-			DeleteFn:      handlerContext.DB.DeleteRemediation,
-			DeleteEventFn: func(id int64) any { return &DeleteRemediationEvent{RemediationID: id} },
+			DeleteFn:      hc.DB.DeleteRemediation,
+			DeleteEventFn: func(id int64) event.Event { return &DeleteRemediationEvent{RemediationID: id} },
+			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.RemediationFilter { return &entity.RemediationFilter{Id: []*int64{&id}} },
 		}),
 	}
 }
@@ -47,7 +52,7 @@ func (rh *remediationHandler) ListRemediations(
 	filter *entity.RemediationFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.RemediationResult], error) {
-	return rh.List(ctx, appErrors.CallerOp(), filter, options)
+	return rh.List(ctx, filter, options)
 }
 
 func validateFilteredRemediationDescription(description string, op appErrors.Op) error {
@@ -112,10 +117,13 @@ func (rh *remediationHandler) CreateRemediation(
 
 	var err error
 
-	remediation.CreatedBy, err = common.GetCurrentUserId(ctx, rh.DB())
+	userId, err := common.GetCurrentUserId(ctx, rh.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "Remediation", "", err)
 	}
+
+	remediation.SetCreatedBy(userId)
+	remediation.SetUpdatedBy(userId)
 
 	hasPermission, err := rh.Authz().CheckPermission(openfga.RelationInput{
 		UserType:   openfga.TypeUser,
@@ -131,8 +139,6 @@ func (rh *remediationHandler) CreateRemediation(
 	if !hasPermission {
 		return nil, appErrors.PermissionDeniedError(string(op), "Service", fmt.Sprint(remediation.ServiceId))
 	}
-
-	remediation.UpdatedBy = remediation.CreatedBy
 
 	if remediation.RemediatedBy == "" {
 		remediation.RemediatedBy, err = common.GetCurrentUniqueUserId(ctx)
@@ -232,6 +238,10 @@ func (rh *remediationHandler) CreateRemediation(
 
 	rh.PushEvent(&CreateRemediationEvent{Remediation: newRemediation})
 
+	if err = rh.PushAuditEvent(ctx, cadf.CreateAction, userId, "Remediation", newRemediation); err != nil {
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{})
+	}
+
 	return newRemediation, nil
 }
 
@@ -253,10 +263,12 @@ func (rh *remediationHandler) UpdateRemediation(
 
 	var err error
 
-	remediation.UpdatedBy, err = common.GetCurrentUserId(ctx, rh.DB())
+	userId, err := common.GetCurrentUserId(ctx, rh.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "Remediation", id, err)
 	}
+
+	remediation.SetUpdatedBy(userId)
 
 	existing, err := rh.ListRemediations(ctx, &entity.RemediationFilter{Id: []*int64{&remediation.Id}}, entity.NewListOptions())
 	if err != nil {
@@ -375,6 +387,10 @@ func (rh *remediationHandler) UpdateRemediation(
 	rh.InvalidateImageVulnerabilityCaches()
 
 	rh.PushEvent(&UpdateRemediationEvent{Remediation: updatedRemediation})
+
+	if err = rh.PushAuditEvent(ctx, cadf.UpdateAction, userId, "Remediation", updatedRemediation); err != nil {
+		applog.LogError(logrus.StandardLogger(), err, logrus.Fields{})
+	}
 
 	return updatedRemediation, nil
 }

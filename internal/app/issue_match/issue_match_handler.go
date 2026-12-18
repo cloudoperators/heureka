@@ -6,9 +6,9 @@ package issue_match
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/app/severity"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
@@ -16,24 +16,24 @@ import (
 )
 
 type issueMatchHandler struct {
-	common.BaseHandler[entity.IssueMatchResult, *entity.IssueMatchFilter]
+	common.BaseHandler[*entity.IssueMatch, entity.IssueMatchResult, *entity.IssueMatchFilter]
 	severityHandler severity.SeverityHandler
 }
 
 func NewIssueMatchHandler(
-	handlerContext common.HandlerContext,
+	hc common.HandlerContext,
 	ss severity.SeverityHandler,
 ) IssueMatchHandler {
-	return &issueMatchHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.IssueMatchResult, *entity.IssueMatchFilter]{
+	imh := &issueMatchHandler{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.IssueMatch, entity.IssueMatchResult, *entity.IssueMatchFilter]{
 			Op:              appErrors.Op("issueMatchHandler"),
 			Entity:          "IssueMatches",
 			CursorEntity:    "IssueMatchCursors",
 			CountEntity:     "IssueMatchCount",
-			GetFn:           handlerContext.DB.GetIssueMatches,
-			CursorsFn:       handlerContext.DB.GetAllIssueMatchCursors,
-			CountFn:         handlerContext.DB.CountIssueMatches,
-			Authz:           handlerContext.Authz,
+			GetFn:           hc.DB.GetIssueMatches,
+			CursorsFn:       hc.DB.GetAllIssueMatchCursors,
+			CountFn:         hc.DB.CountIssueMatches,
+			Authz:           hc.Authz,
 			AuthzObjectType: openfga.TypeComponentInstance,
 			AuthzApplyFn: func(f *entity.IssueMatchFilter, ids []*int64) {
 				f.ComponentInstanceId = common.CombineFilterWithAccessibleIds(f.ComponentInstanceId, ids)
@@ -41,25 +41,35 @@ func NewIssueMatchHandler(
 			ListEventFn: func(f *entity.IssueMatchFilter, o *entity.ListOptions, r *entity.List[entity.IssueMatchResult]) any {
 				return &ListIssueMatchesEvent{Filter: f, Options: o, Results: r}
 			},
-			DeleteFn:      handlerContext.DB.DeleteIssueMatch,
-			DeleteEventFn: func(id int64) any { return &DeleteIssueMatchEvent{IssueMatchID: id} },
+			CreateFn:      hc.DB.CreateIssueMatch,
+			CreateEventFn: func(im *entity.IssueMatch) event.Event { return &CreateIssueMatchEvent{IssueMatch: im} },
+			UpdateFn:      hc.DB.UpdateIssueMatch,
+			UpdateEventFn: func(im *entity.IssueMatch) event.Event { return &UpdateIssueMatchEvent{IssueMatch: im} },
+			ConvertResult: func(imr entity.IssueMatchResult) *entity.IssueMatch { return imr.IssueMatch },
+			DeleteFn:      hc.DB.DeleteIssueMatch,
+			DeleteEventFn: func(id int64) event.Event { return &DeleteIssueMatchEvent{IssueMatchID: id} },
+			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.IssueMatchFilter { return &entity.IssueMatchFilter{Id: []*int64{&id}} },
 		}),
 		severityHandler: ss,
 	}
+
+	return imh
 }
 
-func (im *issueMatchHandler) GetIssueMatch(
+func (imh *issueMatchHandler) GetIssueMatch(
 	ctx context.Context,
 	issueMatchId int64,
 ) (*entity.IssueMatch, error) {
 	op := appErrors.CallerOp()
 
-	currentUserId, err := common.GetCurrentUserId(ctx, im.DB())
+	currentUserId, err := common.GetCurrentUserId(ctx, imh.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "IssueMatch", fmt.Sprint(issueMatchId), err)
 	}
 
-	hasPermission, err := im.Authz().CheckPermission(openfga.RelationInput{
+	hasPermission, err := imh.Authz().CheckPermission(openfga.RelationInput{
 		UserType:   openfga.TypeUser,
 		UserId:     openfga.UserId(fmt.Sprint(currentUserId)),
 		Relation:   openfga.RelCanView,
@@ -74,7 +84,7 @@ func (im *issueMatchHandler) GetIssueMatch(
 		return nil, appErrors.PermissionDeniedError(string(op), "IssueMatch", fmt.Sprint(issueMatchId))
 	}
 
-	result, err := im.ListIssueMatches(
+	result, err := imh.ListIssueMatches(
 		ctx,
 		&entity.IssueMatchFilter{Id: []*int64{&issueMatchId}},
 		entity.NewListOptions(),
@@ -88,7 +98,7 @@ func (im *issueMatchHandler) GetIssueMatch(
 			fmt.Errorf("expected 1, got %d", len(result.Elements)))
 	}
 
-	im.PushEvent(&GetIssueMatchEvent{
+	imh.PushEvent(&GetIssueMatchEvent{
 		IssueMatchID: issueMatchId,
 		Result:       result.Elements[0].IssueMatch,
 	})
@@ -96,72 +106,38 @@ func (im *issueMatchHandler) GetIssueMatch(
 	return result.Elements[0].IssueMatch, nil
 }
 
-func (im *issueMatchHandler) ListIssueMatches(
+func (imh *issueMatchHandler) ListIssueMatches(
 	ctx context.Context,
 	filter *entity.IssueMatchFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.IssueMatchResult], error) {
-	return im.List(ctx, appErrors.CallerOp(), filter, options)
+	return imh.List(ctx, filter, options)
 }
 
-func (im *issueMatchHandler) CreateIssueMatch(
+func (imh *issueMatchHandler) CreateIssueMatch(
 	ctx context.Context,
 	issueMatch *entity.IssueMatch,
 ) (*entity.IssueMatch, error) {
-	op := appErrors.CallerOp()
-
-	var err error
-
-	issueMatch.CreatedBy, err = common.GetCurrentUserId(ctx, im.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "IssueMatch", "", err)
-	}
-
-	issueMatch.UpdatedBy = issueMatch.CreatedBy
-
-	effectiveSeverity, err := im.severityHandler.GetSeverity(
+	effectiveSeverity, err := imh.severityHandler.GetSeverity(
 		ctx,
 		&entity.SeverityFilter{IssueId: []*int64{&issueMatch.IssueId}},
 	)
 	if err != nil {
-		return nil, appErrors.InternalError(string(op), "IssueMatch", "", err)
+		return nil, appErrors.InternalError(string(appErrors.CallerOp()), "IssueMatch", "", fmt.Errorf("could not get severity"))
 	}
 
 	issueMatch.Severity = *effectiveSeverity
 
-	newIssueMatch, err := im.DB().CreateIssueMatch(issueMatch)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "IssueMatch", "", err)
-	}
-
-	im.PushEvent(&CreateIssueMatchEvent{IssueMatch: newIssueMatch})
-
-	return newIssueMatch, nil
+	return imh.Create(ctx, issueMatch)
 }
 
-func (im *issueMatchHandler) UpdateIssueMatch(
+func (imh *issueMatchHandler) UpdateIssueMatch(
 	ctx context.Context,
 	issueMatch *entity.IssueMatch,
 ) (*entity.IssueMatch, error) {
-	op := appErrors.CallerOp()
-	id := strconv.FormatInt(issueMatch.Id, 10)
-
-	var err error
-
-	issueMatch.UpdatedBy, err = common.GetCurrentUserId(ctx, im.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "IssueMatch", id, err)
-	}
-
-	if err = im.DB().UpdateIssueMatch(issueMatch); err != nil {
-		return nil, appErrors.InternalError(string(op), "IssueMatch", id, err)
-	}
-
-	im.PushEvent(&UpdateIssueMatchEvent{IssueMatch: issueMatch})
-
-	return im.GetIssueMatch(ctx, issueMatch.Id)
+	return imh.Update(ctx, issueMatch)
 }
 
-func (im *issueMatchHandler) DeleteIssueMatch(ctx context.Context, id int64) error {
-	return im.Delete(ctx, id)
+func (imh *issueMatchHandler) DeleteIssueMatch(ctx context.Context, id int64) error {
+	return imh.Delete(ctx, id)
 }

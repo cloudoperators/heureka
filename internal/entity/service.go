@@ -6,13 +6,13 @@ package entity
 type BaseService struct {
 	Metadata
 	Id             int64         `json:"id"`
-	CCRN           string        `json:"ccrn"`
-	Domain         string        `json:"domain"`
-	Region         string        `json:"region"`
+	CCRN           string        `json:"ccrn,omitempty"`
+	Domain         string        `json:"domain,omitempty"`
+	Region         string        `json:"region,omitempty"`
 	SupportGroup   *SupportGroup `json:"support_group,omitempty"`
-	SupportGroupId int64         `db:"service_support_group_id"`
+	SupportGroupId int64         `db:"service_support_group_id,omitempty"`
 	Owners         []User        `json:"owners,omitempty"`
-	Priority       int64         `json:"priority"`
+	Priority       int64         `json:"priority,omitempty"`
 }
 
 type ServiceAggregations struct {

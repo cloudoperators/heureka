@@ -110,10 +110,10 @@ type IssueAggregations struct {
 type Issue struct {
 	Metadata
 	Id                      int64              `json:"id"`
-	Type                    IssueType          `json:"type"`
-	PrimaryName             string             `json:"primary_name"`
-	Description             string             `json:"description"`
-	KnownExploited          bool               `json:"known_exploited"`
+	Type                    IssueType          `json:"type,omitempty"`
+	PrimaryName             string             `json:"primary_name,omitempty"`
+	Description             string             `json:"description,omitempty"`
+	KnownExploited          bool               `json:"known_exploited,omitempty"`
 	KnownExploitedAddedDate *time.Time         `json:"known_exploited_added_date,omitempty"`
 	KnownExploitedDueDate   *time.Time         `json:"known_exploited_due_date,omitempty"`
 	EpssScore               *float64           `json:"epss_score,omitempty"`

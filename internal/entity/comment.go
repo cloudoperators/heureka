@@ -6,11 +6,11 @@ package entity
 type Comment struct {
 	Metadata
 	Id           int64  `json:"id"`
-	Text         string `json:"text"`
-	IssueMatchId int64  `json:"issue_match_id"`
+	Text         string `json:"text,omitempty"`
+	IssueMatchId int64  `json:"issue_match_id,omitempty"`
 }
 
-func (c *Comment) GetId() int64 {
+func (c Comment) GetId() int64 {
 	return c.Id
 }
 

@@ -6,9 +6,9 @@ package service
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/cache"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
@@ -16,21 +16,21 @@ import (
 )
 
 type serviceHandler struct {
-	common.BaseHandler[entity.ServiceResult, *entity.ServiceFilter]
+	common.BaseHandler[*entity.Service, entity.ServiceResult, *entity.ServiceFilter]
 }
 
-func NewServiceHandler(handlerContext common.HandlerContext) ServiceHandler {
+func NewServiceHandler(hc common.HandlerContext) ServiceHandler {
 	return &serviceHandler{
-		BaseHandler: common.NewBaseHandler(handlerContext, common.BaseConfig[entity.ServiceResult, *entity.ServiceFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.Service, entity.ServiceResult, *entity.ServiceFilter]{
 			Op:                    appErrors.Op("serviceHandler"),
 			Entity:                "Services",
 			CursorEntity:          "ServiceCursors",
 			CountEntity:           "ServiceCount",
-			GetFn:                 handlerContext.DB.GetServices,
-			GetWithAggregationsFn: handlerContext.DB.GetServicesWithAggregations,
-			CursorsFn:             handlerContext.DB.GetAllServiceCursors,
-			CountFn:               handlerContext.DB.CountServices,
-			Authz:                 handlerContext.Authz,
+			GetFn:                 hc.DB.GetServices,
+			GetWithAggregationsFn: hc.DB.GetServicesWithAggregations,
+			CursorsFn:             hc.DB.GetAllServiceCursors,
+			CountFn:               hc.DB.CountServices,
+			Authz:                 hc.Authz,
 			AuthzObjectType:       openfga.TypeSupportGroup,
 			AuthzApplyFn: func(f *entity.ServiceFilter, ids []*int64) {
 				f.SupportGroupId = common.CombineFilterWithAccessibleIds(f.SupportGroupId, ids)
@@ -38,21 +38,29 @@ func NewServiceHandler(handlerContext common.HandlerContext) ServiceHandler {
 			ListEventFn: func(f *entity.ServiceFilter, o *entity.ListOptions, r *entity.List[entity.ServiceResult]) any {
 				return &ListServicesEvent{Filter: f, Options: o, Services: r}
 			},
-			DeleteFn:      handlerContext.DB.DeleteService,
-			DeleteEventFn: func(id int64) any { return &DeleteServiceEvent{ServiceID: id} },
+			CreateFn:      hc.DB.CreateService,
+			CreateEventFn: func(s *entity.Service) event.Event { return &CreateServiceEvent{Service: s} },
+			UpdateFn:      hc.DB.UpdateService,
+			UpdateEventFn: func(s *entity.Service) event.Event { return &UpdateServiceEvent{Service: s} },
+			ConvertResult: func(sr entity.ServiceResult) *entity.Service { return sr.Service },
+			DeleteFn:      hc.DB.DeleteService,
+			DeleteEventFn: func(id int64) event.Event { return &DeleteServiceEvent{ServiceID: id} },
+			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.ServiceFilter { return &entity.ServiceFilter{Id: []*int64{&id}} },
 		}),
 	}
 }
 
-func (s *serviceHandler) GetService(ctx context.Context, serviceId int64) (*entity.Service, error) {
+func (sh *serviceHandler) GetService(ctx context.Context, serviceId int64) (*entity.Service, error) {
 	op := appErrors.CallerOp()
 
-	currentUserId, err := common.GetCurrentUserId(ctx, s.DB())
+	currentUserId, err := common.GetCurrentUserId(ctx, sh.DB())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "Service", fmt.Sprint(serviceId), err)
 	}
 
-	hasPermission, err := s.Authz().CheckPermission(openfga.RelationInput{
+	hasPermission, err := sh.Authz().CheckPermission(openfga.RelationInput{
 		UserType:   openfga.TypeUser,
 		UserId:     openfga.UserId(fmt.Sprint(currentUserId)),
 		Relation:   openfga.RelCanView,
@@ -67,7 +75,7 @@ func (s *serviceHandler) GetService(ctx context.Context, serviceId int64) (*enti
 		return nil, appErrors.PermissionDeniedError(string(op), "Service", fmt.Sprint(serviceId))
 	}
 
-	result, err := s.ListServices(ctx, &entity.ServiceFilter{Id: []*int64{&serviceId}}, entity.NewListOptions())
+	result, err := sh.ListServices(ctx, &entity.ServiceFilter{Id: []*int64{&serviceId}}, entity.NewListOptions())
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "Service", fmt.Sprint(serviceId), err)
 	}
@@ -76,129 +84,86 @@ func (s *serviceHandler) GetService(ctx context.Context, serviceId int64) (*enti
 		return nil, appErrors.NotFoundError(string(op), "Service", fmt.Sprint(serviceId))
 	}
 
-	s.PushEvent(&GetServiceEvent{ServiceID: serviceId, Service: result.Elements[0].Service})
+	sh.PushEvent(&GetServiceEvent{ServiceID: serviceId, Service: result.Elements[0].Service})
 
 	return result.Elements[0].Service, nil
 }
 
-func (s *serviceHandler) ListServices(
+func (sh *serviceHandler) ListServices(
 	ctx context.Context,
 	filter *entity.ServiceFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.ServiceResult], error) {
-	return s.List(ctx, appErrors.CallerOp(), filter, options)
+	return sh.List(ctx, filter, options)
 }
 
-func (s *serviceHandler) CreateService(ctx context.Context, service *entity.Service) (*entity.Service, error) {
+func (sh *serviceHandler) CreateService(ctx context.Context, service *entity.Service) (*entity.Service, error) {
+	return sh.Create(ctx, service)
+}
+
+func (sh *serviceHandler) UpdateService(ctx context.Context, service *entity.Service) (*entity.Service, error) {
+	return sh.Update(ctx, service)
+}
+
+func (sh *serviceHandler) DeleteService(ctx context.Context, id int64) error {
+	return sh.Delete(ctx, id)
+}
+
+func (sh *serviceHandler) AddOwnerToService(ctx context.Context, serviceId, ownerId int64) (*entity.Service, error) {
 	op := appErrors.CallerOp()
 
-	var err error
-
-	service.BaseService.CreatedBy, err = common.GetCurrentUserId(ctx, s.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Service", "", err)
-	}
-
-	service.BaseService.UpdatedBy = service.BaseService.CreatedBy
-
-	existing, err := s.ListServices(ctx, &entity.ServiceFilter{CCRN: []*string{&service.CCRN}}, entity.NewListOptions())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Service", "", err)
-	}
-
-	if len(existing.Elements) > 0 {
-		return nil, appErrors.AlreadyExistsError(string(op), "Service", service.CCRN)
-	}
-
-	newService, err := s.DB().CreateService(service)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Service", "", err)
-	}
-
-	s.PushEvent(&CreateServiceEvent{Service: newService})
-
-	return newService, nil
-}
-
-func (s *serviceHandler) UpdateService(ctx context.Context, service *entity.Service) (*entity.Service, error) {
-	op := appErrors.CallerOp()
-	id := strconv.FormatInt(service.Id, 10)
-
-	var err error
-
-	service.BaseService.UpdatedBy, err = common.GetCurrentUserId(ctx, s.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "Service", id, err)
-	}
-
-	if err = s.DB().UpdateService(service); err != nil {
-		return nil, appErrors.InternalError(string(op), "Service", id, err)
-	}
-
-	s.PushEvent(&UpdateServiceEvent{Service: service})
-
-	return s.GetService(ctx, service.Id)
-}
-
-func (s *serviceHandler) DeleteService(ctx context.Context, id int64) error {
-	return s.Delete(ctx, id)
-}
-
-func (s *serviceHandler) AddOwnerToService(ctx context.Context, serviceId, ownerId int64) (*entity.Service, error) {
-	op := appErrors.CallerOp()
-
-	if err := s.DB().AddOwnerToService(serviceId, ownerId); err != nil {
+	if err := sh.DB().AddOwnerToService(serviceId, ownerId); err != nil {
 		return nil, appErrors.InternalError(string(op), "Service", fmt.Sprint(serviceId), err)
 	}
 
-	s.PushEvent(&AddOwnerToServiceEvent{ServiceID: serviceId, OwnerID: ownerId})
+	sh.PushEvent(&AddOwnerToServiceEvent{ServiceID: serviceId, OwnerID: ownerId})
 
-	return s.GetService(ctx, serviceId)
+	return sh.GetService(ctx, serviceId)
 }
 
-func (s *serviceHandler) RemoveOwnerFromService(ctx context.Context, serviceId, ownerId int64) (*entity.Service, error) {
+func (sh *serviceHandler) RemoveOwnerFromService(ctx context.Context, serviceId, ownerId int64) (*entity.Service, error) {
 	op := appErrors.CallerOp()
 
-	if err := s.DB().RemoveOwnerFromService(serviceId, ownerId); err != nil {
+	if err := sh.DB().RemoveOwnerFromService(serviceId, ownerId); err != nil {
 		return nil, appErrors.InternalError(string(op), "Service", fmt.Sprint(serviceId), err)
 	}
 
-	s.PushEvent(&RemoveOwnerFromServiceEvent{ServiceID: serviceId, OwnerID: ownerId})
+	sh.PushEvent(&RemoveOwnerFromServiceEvent{ServiceID: serviceId, OwnerID: ownerId})
 
-	return s.GetService(ctx, serviceId)
+	return sh.GetService(ctx, serviceId)
 }
 
-func (s *serviceHandler) AddIssueRepositoryToService(
+func (sh *serviceHandler) AddIssueRepositoryToService(
 	ctx context.Context,
 	serviceId, issueRepositoryId, priority int64,
 ) (*entity.Service, error) {
 	op := appErrors.CallerOp()
 
-	if err := s.DB().AddIssueRepositoryToService(serviceId, issueRepositoryId, priority); err != nil {
+	if err := sh.DB().AddIssueRepositoryToService(serviceId, issueRepositoryId, priority); err != nil {
 		return nil, appErrors.InternalError(string(op), "Service", fmt.Sprint(serviceId), err)
 	}
 
-	s.PushEvent(&AddIssueRepositoryToServiceEvent{ServiceID: serviceId, RepositoryID: issueRepositoryId})
+	sh.PushEvent(&AddIssueRepositoryToServiceEvent{ServiceID: serviceId, RepositoryID: issueRepositoryId})
 
-	return s.GetService(ctx, serviceId)
+	return sh.GetService(ctx, serviceId)
 }
 
-func (s *serviceHandler) RemoveIssueRepositoryFromService(
+func (sh *serviceHandler) RemoveIssueRepositoryFromService(
 	ctx context.Context,
 	serviceId, issueRepositoryId int64,
 ) (*entity.Service, error) {
 	op := appErrors.CallerOp()
 
-	if err := s.DB().RemoveIssueRepositoryFromService(serviceId, issueRepositoryId); err != nil {
+	if err := sh.DB().RemoveIssueRepositoryFromService(serviceId, issueRepositoryId); err != nil {
 		return nil, appErrors.InternalError(string(op), "Service", fmt.Sprint(serviceId), err)
 	}
 
-	s.PushEvent(&RemoveIssueRepositoryFromServiceEvent{ServiceID: serviceId, RepositoryID: issueRepositoryId})
+	sh.PushEvent(&RemoveIssueRepositoryFromServiceEvent{ServiceID: serviceId, RepositoryID: issueRepositoryId})
 
-	return s.GetService(ctx, serviceId)
+	return sh.GetService(ctx, serviceId)
 }
 
-func (s *serviceHandler) ListServiceCcrns(
+func (sh *serviceHandler) ListServiceCcrns(
 	ctx context.Context,
 	filter *entity.ServiceFilter,
 	options *entity.ListOptions,
@@ -206,19 +171,19 @@ func (s *serviceHandler) ListServiceCcrns(
 	op := appErrors.CallerOp()
 
 	ccrns, err := cache.CallCached[[]string](
-		s.Cache(),
-		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetServiceCcrns", s.DB().GetServiceCcrns, filter),
+		sh.Cache(),
+		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetServiceCcrns", sh.DB().GetServiceCcrns, filter),
 	)
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "ServiceCcrns", "", err)
 	}
 
-	s.PushEvent(&ListServiceCcrnsEvent{Filter: filter, Options: options, Ccrns: ccrns})
+	sh.PushEvent(&ListServiceCcrnsEvent{Filter: filter, Options: options, Ccrns: ccrns})
 
 	return ccrns, nil
 }
 
-func (s *serviceHandler) ListServiceDomains(
+func (sh *serviceHandler) ListServiceDomains(
 	ctx context.Context,
 	filter *entity.ServiceFilter,
 	options *entity.ListOptions,
@@ -226,19 +191,19 @@ func (s *serviceHandler) ListServiceDomains(
 	op := appErrors.CallerOp()
 
 	domains, err := cache.CallCached[[]string](
-		s.Cache(),
-		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetServiceDomains", s.DB().GetServiceDomains, filter),
+		sh.Cache(),
+		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetServiceDomains", sh.DB().GetServiceDomains, filter),
 	)
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "ServiceDomains", "", err)
 	}
 
-	s.PushEvent(&ListServiceDomainsEvent{Filter: filter, Options: options, Domains: domains})
+	sh.PushEvent(&ListServiceDomainsEvent{Filter: filter, Options: options, Domains: domains})
 
 	return domains, nil
 }
 
-func (s *serviceHandler) ListServiceRegions(
+func (sh *serviceHandler) ListServiceRegions(
 	ctx context.Context,
 	filter *entity.ServiceFilter,
 	options *entity.ListOptions,
@@ -246,27 +211,27 @@ func (s *serviceHandler) ListServiceRegions(
 	op := appErrors.CallerOp()
 
 	regions, err := cache.CallCached[[]string](
-		s.Cache(),
-		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetServiceRegions", s.DB().GetServiceRegions, filter),
+		sh.Cache(),
+		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetServiceRegions", sh.DB().GetServiceRegions, filter),
 	)
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "ServiceRegions", "", err)
 	}
 
-	s.PushEvent(&ListServiceRegionsEvent{Filter: filter, Options: options, Regions: regions})
+	sh.PushEvent(&ListServiceRegionsEvent{Filter: filter, Options: options, Regions: regions})
 
 	return regions, nil
 }
 
-func (s *serviceHandler) ListOwnersByServiceIDs(
+func (sh *serviceHandler) ListOwnersByServiceIDs(
 	ctx context.Context,
 	serviceIDs []int64,
 ) (map[int64][]entity.User, error) {
 	op := appErrors.CallerOp()
 
 	owners, err := cache.CallCached[map[int64][]entity.User](
-		s.Cache(),
-		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetOwnersByServiceIDs", s.DB().GetOwnersByServiceIDs, serviceIDs),
+		sh.Cache(),
+		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetOwnersByServiceIDs", sh.DB().GetOwnersByServiceIDs, serviceIDs),
 	)
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "Owners", "", err)
@@ -275,15 +240,15 @@ func (s *serviceHandler) ListOwnersByServiceIDs(
 	return owners, nil
 }
 
-func (s *serviceHandler) ListSupportGroupsByServiceIDs(
+func (sh *serviceHandler) ListSupportGroupsByServiceIDs(
 	ctx context.Context,
 	serviceIDs []int64,
 ) (map[int64][]entity.SupportGroup, error) {
 	op := appErrors.CallerOp()
 
 	supportGroups, err := cache.CallCached[map[int64][]entity.SupportGroup](
-		s.Cache(),
-		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetSupportGroupsByServiceIDs", s.DB().GetSupportGroupsByServiceIDs, serviceIDs),
+		sh.Cache(),
+		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetSupportGroupsByServiceIDs", sh.DB().GetSupportGroupsByServiceIDs, serviceIDs),
 	)
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "SupportGroups", "", err)
@@ -292,15 +257,15 @@ func (s *serviceHandler) ListSupportGroupsByServiceIDs(
 	return supportGroups, nil
 }
 
-func (s *serviceHandler) ListIssueCountsByServiceIDs(
+func (sh *serviceHandler) ListIssueCountsByServiceIDs(
 	ctx context.Context,
 	serviceIDs []int64,
 ) (map[int64]entity.IssueSeverityCounts, error) {
 	op := appErrors.CallerOp()
 
 	issueCounts, err := cache.CallCached[map[int64]entity.IssueSeverityCounts](
-		s.Cache(),
-		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetIssueCountsByServiceIDs", s.DB().GetIssueCountsByServiceIDs, serviceIDs),
+		sh.Cache(),
+		cache.NewCacheCallParams(common.DefaultCacheTTL, ctx, "GetIssueCountsByServiceIDs", sh.DB().GetIssueCountsByServiceIDs, serviceIDs),
 	)
 	if err != nil {
 		return nil, appErrors.InternalError(string(op), "IssueCounts", "", err)

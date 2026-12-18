@@ -5,23 +5,21 @@ package component_version
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
 	"github.com/cloudoperators/heureka/internal/app/common"
-	"github.com/cloudoperators/heureka/internal/database"
+	"github.com/cloudoperators/heureka/internal/app/event"
 	"github.com/cloudoperators/heureka/internal/entity"
 	appErrors "github.com/cloudoperators/heureka/internal/errors"
 	"github.com/cloudoperators/heureka/internal/openfga"
 )
 
 type componentVersionHandler struct {
-	common.BaseHandler[entity.ComponentVersionResult, *entity.ComponentVersionFilter]
+	common.BaseHandler[*entity.ComponentVersion, entity.ComponentVersionResult, *entity.ComponentVersionFilter]
 }
 
 func NewComponentVersionHandler(hc common.HandlerContext) ComponentVersionHandler {
 	return &componentVersionHandler{
-		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[entity.ComponentVersionResult, *entity.ComponentVersionFilter]{
+		BaseHandler: common.NewBaseHandler(hc, common.BaseConfig[*entity.ComponentVersion, entity.ComponentVersionResult, *entity.ComponentVersionFilter]{
 			Op:              appErrors.Op("componentVersionHandler"),
 			Entity:          "ComponentVersions",
 			CursorEntity:    "ComponentVersionCursors",
@@ -37,35 +35,38 @@ func NewComponentVersionHandler(hc common.HandlerContext) ComponentVersionHandle
 			ListEventFn: func(f *entity.ComponentVersionFilter, o *entity.ListOptions, r *entity.List[entity.ComponentVersionResult]) any {
 				return &ListComponentVersionsEvent{Filter: f, Options: o, ComponentVersions: r}
 			},
+			CreateFn: hc.DB.CreateComponentVersion,
+			CreateEventFn: func(cv *entity.ComponentVersion) event.Event {
+				return &CreateComponentVersionEvent{ComponentVersion: cv}
+			},
+			UpdateFn: hc.DB.UpdateComponentVersion,
+			UpdateEventFn: func(cv *entity.ComponentVersion) event.Event {
+				return &UpdateComponentVersionEvent{ComponentVersion: cv}
+			},
+			ConvertResult: func(cvr entity.ComponentVersionResult) *entity.ComponentVersion { return cvr.ComponentVersion },
 			DeleteFn:      hc.DB.DeleteComponentVersion,
-			DeleteEventFn: func(id int64) any { return &DeleteComponentVersionEvent{ComponentVersionID: id} },
+			DeleteEventFn: func(id int64) event.Event { return &DeleteComponentVersionEvent{ComponentVersionID: id} },
+			Auditor:       hc.Auditor,
+
+			CreateIdFilter: func(id int64) *entity.ComponentVersionFilter {
+				return &entity.ComponentVersionFilter{Id: []*int64{&id}}
+			},
 		}),
 	}
 }
 
-func (cv *componentVersionHandler) ListComponentVersions(
+func (cvh *componentVersionHandler) ListComponentVersions(
 	ctx context.Context,
 	filter *entity.ComponentVersionFilter,
 	options *entity.ListOptions,
 ) (*entity.List[entity.ComponentVersionResult], error) {
-	return cv.List(ctx, appErrors.CallerOp(), filter, options)
+	return cvh.List(ctx, filter, options)
 }
 
-func (cv *componentVersionHandler) CreateComponentVersion(
+func (cvh *componentVersionHandler) CreateComponentVersion(
 	ctx context.Context,
 	componentVersion *entity.ComponentVersion,
 ) (*entity.ComponentVersion, error) {
-	op := appErrors.CallerOp()
-
-	var err error
-
-	componentVersion.CreatedBy, err = common.GetCurrentUserId(ctx, cv.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "ComponentVersion", "", err)
-	}
-
-	componentVersion.UpdatedBy = componentVersion.CreatedBy
-
 	// Persist is_outdated. A caller that already computed a definitive verdict
 	// (the keppel scanner, which resolves a floating running tag to the semver tag
 	// its digest carries) supplies it directly; otherwise derive it from the
@@ -74,39 +75,20 @@ func (cv *componentVersionHandler) CreateComponentVersion(
 		componentVersion.IsOutdated = entity.IsVersionOutdated(componentVersion.Tag, componentVersion.LatestVersion)
 	}
 
-	newComponent, err := cv.DB().CreateComponentVersion(componentVersion)
-	if err != nil {
-		duplicateEntryError := &database.DuplicateEntryDatabaseError{}
-		if errors.As(err, &duplicateEntryError) {
-			return nil, appErrors.AlreadyExistsError(string(op), "ComponentVersion", "")
-		}
-
-		return nil, appErrors.InternalError(string(op), "ComponentVersion", "", err)
-	}
-
-	cv.PushEvent(&CreateComponentVersionEvent{ComponentVersion: newComponent})
-
-	return newComponent, nil
+	return cvh.Create(ctx, componentVersion)
 }
 
-func (cv *componentVersionHandler) UpdateComponentVersion(
+func (cvh *componentVersionHandler) UpdateComponentVersion(
 	ctx context.Context,
 	componentVersion *entity.ComponentVersion,
 ) (*entity.ComponentVersion, error) {
 	op := appErrors.CallerOp()
 
-	var err error
-
-	componentVersion.UpdatedBy, err = common.GetCurrentUserId(ctx, cv.DB())
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "ComponentVersion", "", err)
-	}
-
 	// Recompute is_outdated from the MERGED state: a scanner update is sparse
 	// (k8s-assets sets tag, keppel sets latestVersion in separate runs), so load
 	// the stored row and fall back to its values for whichever field this update
 	// omits before deriving the flag.
-	existing, err := cv.ListComponentVersions(
+	existing, err := cvh.ListComponentVersions(
 		ctx,
 		&entity.ComponentVersionFilter{Id: []*int64{&componentVersion.Id}},
 		entity.NewListOptions(),
@@ -149,31 +131,9 @@ func (cv *componentVersionHandler) UpdateComponentVersion(
 		}
 	}
 
-	err = cv.DB().UpdateComponentVersion(componentVersion)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "ComponentVersion", "", err)
-	}
-
-	lo := entity.NewListOptions()
-
-	componentVersionResult, err := cv.ListComponentVersions(
-		ctx,
-		&entity.ComponentVersionFilter{Id: []*int64{&componentVersion.Id}},
-		lo,
-	)
-	if err != nil {
-		return nil, appErrors.InternalError(string(op), "ComponentVersion", "", err)
-	}
-
-	if len(componentVersionResult.Elements) != 1 {
-		return nil, appErrors.InternalError(string(op), "ComponentVersion", "", fmt.Errorf("unexpected result count: %d", len(componentVersionResult.Elements)))
-	}
-
-	cv.PushEvent(&UpdateComponentVersionEvent{ComponentVersion: componentVersion})
-
-	return componentVersionResult.Elements[0].ComponentVersion, nil
+	return cvh.Update(ctx, componentVersion)
 }
 
-func (cv *componentVersionHandler) DeleteComponentVersion(ctx context.Context, id int64) error {
-	return cv.Delete(ctx, id)
+func (cvh *componentVersionHandler) DeleteComponentVersion(ctx context.Context, id int64) error {
+	return cvh.Delete(ctx, id)
 }

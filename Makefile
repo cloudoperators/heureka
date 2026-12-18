@@ -75,7 +75,7 @@ mockery: install-build-dependencies
 
 install-build-dependencies:
 	go install github.com/vektra/mockery/v3@v3.8.1
-	go install github.com/onsi/ginkgo/v2/ginkgo
+	go install github.com/onsi/ginkgo/v2/ginkgo@v2.29.0
 	go install github.com/99designs/gqlgen@v0.17.98
 
 test-all: mockery gqlgen install-build-dependencies
@@ -103,7 +103,7 @@ fmt: install-gofumpt
 	gofumpt -l -w internal/
 
 install-golangci-lint:
-	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 
 lint: install-golangci-lint
 	golangci-lint run
@@ -184,7 +184,7 @@ ui-down:
 	$(DOCKER_COMPOSE) --profile ui down
 
 openfga-up:
-	$(DOCKER_COMPOSE) --profile openfga up
+	$(DOCKER_COMPOSE) --profile openfga up -d
 
 openfga-down:
 	$(DOCKER_COMPOSE) --profile openfga down
