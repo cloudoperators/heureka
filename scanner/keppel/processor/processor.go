@@ -11,6 +11,7 @@ import (
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/Masterminds/semver/v3"
+	"github.com/cloudoperators/heureka/pkg/enrichment"
 	"github.com/cloudoperators/heureka/pkg/util"
 	"github.com/cloudoperators/heureka/scanners/keppel/client"
 	"github.com/cloudoperators/heureka/scanners/keppel/models"
@@ -35,6 +36,7 @@ type Processor struct {
 	IssueRepositoryUrl  string
 	IssueRepositoryName string
 	IssueRepositoryId   string
+	enricher            *enrichment.Enricher
 }
 
 func NewProcessor(cfg Config, tag string) *Processor {
@@ -63,6 +65,7 @@ func NewProcessor(cfg Config, tag string) *Processor {
 		IssueRepositoryName: cfg.IssueRepositoryName,
 		IssueRepositoryUrl:  cfg.IssueRepositoryUrl,
 		CveDetailsUrl:       cfg.CveDetailsUrl,
+		enricher:            enrichment.NewEnricherFromConfig(cfg.Config),
 	}
 }
 
@@ -127,6 +130,14 @@ func (p *Processor) CreateScannerRun(ctx context.Context) error {
 func (p *Processor) CompleteScannerRun(ctx context.Context) error {
 	_, err := client.CompleteScannerRun(ctx, *p.Client, p.uuid)
 	return err
+}
+
+func (p *Processor) enrichDescription(ctx context.Context, cveID, raw, pkgName, installedVersion string) string {
+	if p.enricher == nil {
+		return raw
+	}
+	enriched, _ := p.enricher.Enrich(ctx, cveID, raw, pkgName, installedVersion)
+	return enriched
 }
 
 func (p *Processor) ProcessRepository(
@@ -272,7 +283,7 @@ func (p *Processor) ProcessReport(report models.TrivyReport, componentVersionId 
 				}
 				toCreate = append(toCreate, newVuln{
 					primaryName: vulnerability.VulnerabilityID,
-					description: vulnerability.Description,
+					description: p.enrichDescription(ctx, vulnerability.VulnerabilityID, vulnerability.Description, vulnerability.PkgName, vulnerability.InstalledVersion),
 					cvssVector:  cvssVector,
 					severity:    vulnerability.Severity,
 				})
