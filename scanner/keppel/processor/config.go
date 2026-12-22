@@ -3,6 +3,8 @@
 
 package processor
 
+import "github.com/cloudoperators/heureka/pkg/enrichment"
+
 type Config struct {
 	HeurekaUrl          string  `envconfig:"HEUREKA_URL"           required:"true" json:"-"`
 	IssueRepositoryName string  `envconfig:"ISSUE_REPOSITORY_NAME" required:"true" json:"-" default:"nvd"`
@@ -11,7 +13,6 @@ type Config struct {
 	HeurekaRateLimit    float64 `envconfig:"HEUREKA_RATE_LIMIT"                    json:"-" default:"100.0"`
 	HeurekaRateBurst    int     `envconfig:"HEUREKA_RATE_BURST"                    json:"-" default:"100"`
 	AuthToken           string  `envconfig:"API_TOKEN"             required:"true" json:"-"`
-	// BatchSize controls how many GraphQL aliases are sent per batched mutation.
-	// Must not exceed the server's GQL_BATCH_LIMIT (default 30).
-	BatchSize int `envconfig:"HEUREKA_BATCH_SIZE" json:"-" default:"25"`
+	BatchSize           int     `envconfig:"HEUREKA_BATCH_SIZE"    json:"-" default:"25"`
+	enrichment.Config
 }

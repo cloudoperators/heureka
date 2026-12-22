@@ -6,9 +6,11 @@ package processor
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Khan/genqlient/graphql"
+	"github.com/cloudoperators/heureka/pkg/enrichment"
 	"github.com/cloudoperators/heureka/pkg/util"
 	"github.com/cloudoperators/heureka/scanner/nvd/client"
 	"github.com/cloudoperators/heureka/scanner/nvd/models"
@@ -27,6 +29,7 @@ type Processor struct {
 	IssueRepositoryId   string
 	IssueRepositoryUrl  string
 	CveDetailsUrl       string
+	enricher            *enrichment.Enricher
 }
 
 // NewProcessor
@@ -45,6 +48,7 @@ func NewProcessor(cfg Config) *Processor {
 		IssueRepositoryName: cfg.IssueRepositoryName,
 		IssueRepositoryUrl:  cfg.IssueRepositoryUrl,
 		CveDetailsUrl:       cfg.CveDetailsUrl,
+		enricher:            enrichment.NewEnricherFromConfig(cfg.Config),
 	}
 }
 
@@ -98,13 +102,29 @@ func (p *Processor) Setup() error {
 	return nil
 }
 
+func (p *Processor) enrichDescription(ctx context.Context, cveID, raw string) string {
+	if p.enricher == nil {
+		return raw
+	}
+	enriched, _ := p.enricher.Enrich(ctx, cveID, raw, "", "")
+	return enriched
+}
+
+func rawDescriptionUnchanged(stored, raw string) bool {
+	stored = strings.TrimSpace(stored)
+	raw = strings.TrimSpace(raw)
+	return stored == raw || strings.HasSuffix(stored, "\n\n"+raw)
+}
+
 func (p *Processor) Process(ctx context.Context, cve *models.Cve) error {
 	var issueId string
+
+	description := p.enrichDescription(ctx, cve.Id, cve.GetDescription("en"))
 
 	// Create new Issue
 	createIssueInput := client.IssueInput{
 		PrimaryName:             cve.Id,
-		Description:             cve.GetDescription("en"),
+		Description:             description,
 		Type:                    issueInputTypeVulnerability,
 		KnownExploited:          cve.IsKnownExploited(),
 		KnownExploitedAddedDate: models.FormatKEVDateForAPI(cve.CISAExploitAdd),
@@ -128,7 +148,7 @@ func (p *Processor) Process(ctx context.Context, cve *models.Cve) error {
 	// Create new IssueVariant
 	issueVariantInput := client.IssueVariantInput{
 		SecondaryName:     cve.Id,
-		Description:       cve.GetDescription("en"),
+		Description:       description,
 		ExternalUrl:       p.CveDetailsUrl + cve.Id,
 		IssueRepositoryId: p.IssueRepositoryId,
 		IssueId:           issueId,
@@ -181,13 +201,21 @@ func (p *Processor) ProcessOrUpdate(ctx context.Context, cve *models.Cve) error 
 	}
 	existing := issueEdge.Node
 
-	newDescription := cve.GetDescription("en")
+	rawDescription := cve.GetDescription("en")
 	newVector := cve.SeverityVector()
 
 	kevChanged := existing.KnownExploited != cve.IsKnownExploited()
 	epssChanged := models.DerefFloat64(existing.EpssScore) != models.DerefFloat64(cve.EpssScore) ||
 		models.DerefFloat64(existing.EpssPercentile) != models.DerefFloat64(cve.EpssPercentile)
-	issueChanged := existing.Description != newDescription || kevChanged || epssChanged
+	rawDescriptionChanged := !rawDescriptionUnchanged(existing.Description, rawDescription)
+	issueChanged := rawDescriptionChanged || kevChanged || epssChanged
+
+	var newDescription string
+	if rawDescriptionChanged {
+		newDescription = p.enrichDescription(ctx, cve.Id, rawDescription)
+	} else {
+		newDescription = existing.Description
+	}
 
 	if issueChanged {
 		_, err = client.UpdateIssue(
