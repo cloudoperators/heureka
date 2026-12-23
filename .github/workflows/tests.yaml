@@ -19,10 +19,6 @@ jobs:
       # well within bounds.
       DB_CONN_MAX_LIFETIME_SEC: 5
       LOCAL_TEST_DB: true
-      AUTHZ_FGA_API_URL: http://localhost:8080
-      AUTHZ_FGA_API_TOKEN: test_token
-      AUTHZ_FGA_STORE_NAME: heureka_store
-      AUTHZ_MODEL_FILE_PATH: ./../internal/openfga/model/model.fga
     services:
       mariadb:
         image: mariadb:latest
@@ -45,15 +41,13 @@ jobs:
         with:
           go-version-file: 'go.mod'
       - name: Install Ginkgo
-        run: go install github.com/onsi/ginkgo/v2/ginkgo@v2.29.0
+        run: go install github.com/onsi/ginkgo/v2/ginkgo@v2.40.1
       - name: Install Mockery
         run: go install github.com/vektra/mockery/v3@v3.8.1
       - name: Generate Mockery code
         run: make mockery
       - name: Generate Gqlgen code
         run: make gqlgen
-      - name: Start OpenFGA server
-        run: docker compose -f docker-compose.yaml --profile openfga up -d
       - name: Raise MariaDB max_connections
         # The MV engine fans out one transaction per procedure list concurrently,
         # and each test schema keeps its own pool; the stock default (151) is too

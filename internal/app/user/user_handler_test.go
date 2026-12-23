@@ -17,6 +17,7 @@ import (
 	"github.com/cloudoperators/heureka/internal/mocks"
 	"github.com/cloudoperators/heureka/internal/openfga"
 	"github.com/cloudoperators/heureka/internal/util"
+	ofgap "github.com/cloudoperators/heureka/pkg/openfga"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/samber/lo"
@@ -28,20 +29,23 @@ func TestUserHandler(t *testing.T) {
 	RunSpecs(t, "User Service Test Suite")
 }
 
+const enableAuthzLogs = false
+
 var (
-	er             event.EventRegistry
-	authz          openfga.Authorization
-	handlerContext common.HandlerContext
-	cfg            *util.Config
-	enableLogs     bool
+	er              event.EventRegistry
+	authz           openfga.Authorization
+	handlerContext  common.HandlerContext
+	cfg             *util.Config
+	openfgaProvider *ofgap.Provider
 )
 
 var _ = BeforeSuite(func() {
-	authEnabled := false
-	cfg = common.GetTestConfig(authEnabled)
-	enableLogs := false
+	openfgaProvider = ofgap.NewProvider()
+	Expect(openfgaProvider.Start()).To(Succeed())
+
+	cfg = common.GetRevokedAuthzTestConfig()
 	db := mocks.NewMockDatabase(GinkgoT())
-	authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+	authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 	er = event.NewEventRegistry(db, authz)
 	handlerContext = common.HandlerContext{
 		DB:       db,
@@ -49,7 +53,14 @@ var _ = BeforeSuite(func() {
 		Cache:    nil,
 		Authz:    authz,
 	}
-	handlerContext.Authz.RemoveAllRelations()
+	Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
+})
+
+var _ = AfterSuite(func() {
+	if openfgaProvider != nil {
+		Expect(openfgaProvider.Stop()).To(Succeed())
+		openfgaProvider = nil
+	}
 })
 
 func getUserFilter() *entity.UserFilter {
@@ -178,17 +189,13 @@ var _ = Describe("When listing Users", Label("app", "ListUsers"), func() {
 
 	Context("when authz is enabled", func() {
 		BeforeEach(func() {
-			authEnabled := true
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		AfterEach(func() {
-			authEnabled := false
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetRevokedAuthzTestConfig()
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		Context("and the user has no access to any users", func() {
@@ -237,8 +244,7 @@ var _ = Describe("When listing Users", Label("app", "ListUsers"), func() {
 					},
 				}
 
-				err := handlerContext.Authz.AddRelationBulk(relations)
-				Expect(err).To(BeNil(), "no error should be thrown when adding relations")
+				Expect(handlerContext.Authz.AddRelationBulk(relations)).To(Succeed())
 			})
 
 			It("should return the expected users in the result", func() {
@@ -379,7 +385,7 @@ var _ = Describe("When deleting User", Label("app", "DeleteUser"), func() {
 			EventReg: er,
 			Authz:    authz,
 		}
-		handlerContext.Authz.RemoveAllRelations()
+		Expect(handlerContext.Authz.RemoveAllRelations()).To(Succeed())
 
 		ctx = common.NewAdminContext()
 	})
@@ -403,25 +409,20 @@ var _ = Describe("When deleting User", Label("app", "DeleteUser"), func() {
 
 	Context("when authz is enabled", func() {
 		BeforeEach(func() {
-			authEnabled := true
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetAuthzTestConfig(openfgaProvider.URL())
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		AfterEach(func() {
-			// Reset authz to disabled after finishing tests
-			authEnabled := false
-			cfg = common.GetTestConfig(authEnabled)
-			enableLogs := false
-			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+			cfg = common.GetRevokedAuthzTestConfig()
+			handlerContext.Authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		})
 
 		Context("when handling a DeleteUserEvent", func() {
 			Context("when new user is deleted", func() {
 				It("should delete tuples related to that user in openfga", func() {
 					// Test OnUserDeleteAuthz against all possible relations
-					authz := openfga.NewAuthorizationHandler(cfg, enableLogs)
+					authz := openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 					userFake := test.NewFakeUserEntity()
 					deleteEvent := &u.DeleteUserEvent{
 						UserID: userFake.Id,
@@ -480,7 +481,7 @@ var _ = Describe("When deleting User", Label("app", "DeleteUser"), func() {
 						},
 					}
 
-					handlerContext.Authz.AddRelationBulk(relations)
+					Expect(handlerContext.Authz.AddRelationBulk(relations)).To(Succeed())
 
 					// get the number of relations before deletion
 					relCountBefore := 0
