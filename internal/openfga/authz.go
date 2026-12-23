@@ -371,17 +371,10 @@ func (a *Authz) RemoveRelationBulk(r []RelationInput) error {
 		return nil
 	}
 
-	writeReq := client.ClientWriteRequest{
-		Deletes: tuples,
-	}
-	options := client.ClientWriteOptions{
-		Conflict: client.ClientWriteConflictOptions{
-			OnMissingDeletes: client.CLIENT_WRITE_REQUEST_ON_MISSING_DELETES_IGNORE,
-		},
-	}
+	// Filters can overlap, and OpenFGA rejects a write containing the same tuple twice.
+	tuples = uniqueTuples(tuples)
 
-	_, err := a.client.Write(context.Background()).Body(writeReq).Options(options).Execute()
-	if err != nil {
+	if err := a.deleteTuples(context.Background(), tuples); err != nil {
 		l.WithField("event-step", "OpenFGA DeleteRelations").
 			WithField("attemptedDeletes", len(tuples)).
 			WithError(err).
@@ -397,6 +390,9 @@ func (a *Authz) RemoveRelationBulk(r []RelationInput) error {
 	return nil
 }
 
+// maxTuplesPerWrite is the OpenFGA server's default limit of tuples per Write request.
+const maxTuplesPerWrite = 100
+
 // RemoveAllRelations removes all tuples for the store backing the provided Authorization.
 func (a *Authz) RemoveAllRelations() error {
 	if a == nil {
@@ -404,39 +400,90 @@ func (a *Authz) RemoveAllRelations() error {
 	}
 
 	ctx := context.Background()
+
+	// Collect all tuples across pages before deleting, so deletions don't
+	// interfere with pagination.
+	tuples, err := a.readAllTuples(ctx, client.ClientReadRequest{})
+	if err != nil {
+		return err
+	}
+
+	return a.deleteTuples(ctx, tuples)
+}
+
+// readAllTuples reads every tuple matching req, following continuation tokens across pages.
+func (a *Authz) readAllTuples(
+	ctx context.Context,
+	req client.ClientReadRequest,
+) ([]client.ClientTupleKeyWithoutCondition, error) {
+	var tuples []client.ClientTupleKeyWithoutCondition
+
+	var continuationToken string
+
+	for {
+		readOpts := client.ClientReadOptions{}
+		if continuationToken != "" {
+			readOpts.ContinuationToken = &continuationToken
+		}
+
+		resp, err := a.client.Read(ctx).Body(req).Options(readOpts).Execute()
+		if err != nil {
+			return nil, err
+		}
+
+		for _, t := range resp.Tuples {
+			tuples = append(tuples, client.ClientTupleKeyWithoutCondition{
+				User:     t.Key.User,
+				Relation: t.Key.Relation,
+				Object:   t.Key.Object,
+			})
+		}
+
+		continuationToken = resp.ContinuationToken
+		if continuationToken == "" {
+			return tuples, nil
+		}
+	}
+}
+
+// deleteTuples deletes the given tuples in batches that respect the server's per-write limit.
+func (a *Authz) deleteTuples(ctx context.Context, tuples []client.ClientTupleKeyWithoutCondition) error {
 	options := client.ClientWriteOptions{
 		Conflict: client.ClientWriteConflictOptions{
 			OnMissingDeletes: client.CLIENT_WRITE_REQUEST_ON_MISSING_DELETES_IGNORE,
 		},
 	}
 
-	resp, err := a.client.Read(ctx).Body(client.ClientReadRequest{}).Execute()
-	if err != nil {
-		return err
-	}
+	for start := 0; start < len(tuples); start += maxTuplesPerWrite {
+		end := min(start+maxTuplesPerWrite, len(tuples))
 
-	if len(resp.Tuples) == 0 {
-		return nil
-	}
-
-	deletes := make([]client.ClientTupleKeyWithoutCondition, 0, len(resp.Tuples))
-	for _, t := range resp.Tuples {
-		deletes = append(deletes, client.ClientTupleKeyWithoutCondition{
-			User:     t.Key.User,
-			Relation: t.Key.Relation,
-			Object:   t.Key.Object,
-		})
-	}
-
-	_, err = a.client.Write(ctx).
-		Body(client.ClientWriteRequest{Deletes: deletes}).
-		Options(options).
-		Execute()
-	if err != nil {
-		return err
+		_, err := a.client.Write(ctx).
+			Body(client.ClientWriteRequest{Deletes: tuples[start:end]}).
+			Options(options).
+			Execute()
+		if err != nil {
+			return err
+		}
 	}
 
 	return nil
+}
+
+// uniqueTuples returns tuples with duplicates removed, preserving order.
+func uniqueTuples(tuples []client.ClientTupleKeyWithoutCondition) []client.ClientTupleKeyWithoutCondition {
+	seen := make(map[client.ClientTupleKeyWithoutCondition]struct{}, len(tuples))
+	unique := make([]client.ClientTupleKeyWithoutCondition, 0, len(tuples))
+
+	for _, t := range tuples {
+		if _, ok := seen[t]; ok {
+			continue
+		}
+
+		seen[t] = struct{}{}
+		unique = append(unique, t)
+	}
+
+	return unique
 }
 
 // UpdateRelation updates relations by removing relations that match the filter for the old relation
@@ -509,20 +556,10 @@ func (a *Authz) ListRelations(
 		Object:   &objectStr,
 	}
 
-	resp, err := a.client.Read(context.Background()).Body(req).Execute()
+	tuples, err := a.readAllTuples(context.Background(), req)
 	if err != nil {
 		a.logger.Errorf("OpenFGA Read (ListRelations) error: %v", err)
 		return nil, err
-	}
-
-	// convert response tuples to []client.ClientTupleKeyWithoutCondition
-	var tuples []client.ClientTupleKeyWithoutCondition
-	for _, tuple := range resp.Tuples {
-		tuples = append(tuples, client.ClientTupleKeyWithoutCondition{
-			User:     tuple.Key.User,
-			Relation: tuple.Key.Relation,
-			Object:   tuple.Key.Object,
-		})
 	}
 
 	return tuples, nil

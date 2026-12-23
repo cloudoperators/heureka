@@ -4,6 +4,7 @@
 package openfga_test
 
 import (
+	"fmt"
 	"os"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -22,7 +23,46 @@ const (
 	readerRel    = "reader"
 	writerRel    = "writer"
 	ownerRel     = "owner"
+
+	// OpenFGA's default Read page size is 50 and Write limit is 100 tuples,
+	// so 250 tuples forces both pagination and batched writes.
+	pagedTupleCount = 250
+	seedBatchSize   = 100
 )
+
+// seedPagedTuples adds n owner tuples for user1 on distinct documents.
+func seedPagedTuples(n int) []openfga.RelationInput {
+	seeded := make([]openfga.RelationInput, 0, n)
+	for i := range n {
+		seeded = append(seeded, openfga.RelationInput{
+			UserType:   userType,
+			UserId:     "user1",
+			Relation:   ownerRel,
+			ObjectType: documentType,
+			ObjectId:   openfga.ObjectId(fmt.Sprintf("paged-doc-%d", i)),
+		})
+	}
+
+	for start := 0; start < len(seeded); start += seedBatchSize {
+		end := min(start+seedBatchSize, len(seeded))
+		Expect(authz.AddRelationBulk(seeded[start:end])).To(Succeed())
+	}
+
+	return seeded
+}
+
+// pageBoundaryEntries covers tuple counts around OpenFGA's default Read page size (50)
+// and Write limit (100).
+func pageBoundaryEntries() []TableEntry {
+	counts := []int{0, 1, 49, 50, 51, 99, 100, 101, pagedTupleCount}
+	entries := make([]TableEntry, 0, len(counts))
+
+	for _, n := range counts {
+		entries = append(entries, Entry(fmt.Sprintf("%d tuples", n), n))
+	}
+
+	return entries
+}
 
 var (
 	cfg   *util.Config
@@ -141,6 +181,23 @@ var _ = Describe("Authz", func() {
 	})
 
 	Describe("RemoveRelation", func() {
+		It("should remove all matching tuples when they span multiple read pages", func() {
+			seeded := seedPagedTuples(pagedTupleCount)
+
+			// a filter matching all seeded tuples, plus a duplicate filter
+			filter := openfga.RelationInput{
+				UserType:   userType,
+				UserId:     "user1",
+				ObjectType: documentType,
+			}
+			Expect(authz.RemoveRelationBulk([]openfga.RelationInput{filter, filter})).To(Succeed())
+
+			for _, rel := range seeded {
+				ok, err := authz.CheckPermission(rel)
+				Expect(err).To(BeNil())
+				Expect(ok).To(BeFalse(), "tuple for %s was not removed", rel.ObjectId)
+			}
+		})
 		It("should do nothing when removing non-existing relation", func() {
 			err := authz.RemoveRelation(r)
 			Expect(err).To(BeNil())
@@ -204,9 +261,61 @@ var _ = Describe("Authz", func() {
 			Expect(err).To(BeNil())
 			Expect(relations).To(BeEmpty())
 		})
+
+		DescribeTable("removes all tuples regardless of page boundaries",
+			func(n int) {
+				seeded := seedPagedTuples(n)
+
+				done := make(chan error, 1)
+				go func() { done <- authz.RemoveAllRelations() }()
+
+				Eventually(done, "30s").Should(Receive(BeNil()))
+
+				for _, rel := range seeded {
+					ok, err := authz.CheckPermission(rel)
+					Expect(err).To(BeNil())
+					Expect(ok).To(BeFalse(), "tuple for %s was not removed", rel.ObjectId)
+				}
+
+				relations, err := authz.ListRelations(openfga.RelationInput{
+					UserType:   userType,
+					UserId:     "user1",
+					ObjectType: documentType,
+				})
+				Expect(err).To(BeNil())
+				Expect(relations).To(BeEmpty())
+			},
+			pageBoundaryEntries(),
+		)
 	})
 
 	Describe("ListResources", func() {
+		DescribeTable("returns exactly the matching relations regardless of page boundaries",
+			func(n int) {
+				seeded := seedPagedTuples(n)
+
+				relations, err := authz.ListRelations(openfga.RelationInput{
+					UserType:   userType,
+					UserId:     "user1",
+					ObjectType: documentType,
+				})
+				Expect(err).To(BeNil())
+
+				expected := make([]string, 0, len(seeded))
+				for _, rel := range seeded {
+					expected = append(expected, documentType+":"+string(rel.ObjectId))
+				}
+
+				objects := make([]string, 0, len(relations))
+				for _, rel := range relations {
+					objects = append(objects, rel.Object)
+				}
+
+				Expect(objects).To(ConsistOf(expected))
+			},
+			pageBoundaryEntries(),
+		)
+
 		It("should return nothing for a non-existing relation input", func() {
 			input := openfga.RelationInput{
 				UserType:   userType,
