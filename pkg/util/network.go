@@ -21,12 +21,23 @@ func IsPortFree(port string) bool {
 }
 
 func GetRandomFreePort() string {
-	rndNumber := rand.Intn(9999)
+	rndNumber := 20000 + rand.Intn(9999)
 
-	port := fmt.Sprintf("2%04d", rndNumber)
+	port := fmt.Sprintf("%d", rndNumber)
 	if IsPortFree(port) {
 		return port
 	}
 
 	return GetRandomFreePort()
+}
+
+func GetRandomFreePortInt() int {
+	rndNumber := 20000 + rand.Intn(9999)
+
+	port := fmt.Sprintf("%d", rndNumber)
+	if IsPortFree(port) {
+		return rndNumber
+	}
+
+	return GetRandomFreePortInt()
 }

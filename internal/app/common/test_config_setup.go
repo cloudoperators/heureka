@@ -4,24 +4,22 @@
 package common
 
 import (
-	"os"
-
 	"github.com/cloudoperators/heureka/internal/util"
 )
 
-func GetTestConfig(authEnabled bool) *util.Config {
-	modelFilePath := "./../../openfga/model/model.fga"
+func GetRevokedAuthzTestConfig() *util.Config {
+	cfg := &util.Config{CurrentUser: "testuser"}
 
-	cfg := &util.Config{
-		CurrentUser: "testuser",
-	}
+	return cfg
+}
 
-	if authEnabled {
-		cfg.AuthzOpenFgaApiUrl = os.Getenv("AUTHZ_FGA_API_URL")
-		cfg.AuthzOpenFgaApiToken = os.Getenv("AUTHZ_FGA_API_TOKEN")
-		cfg.AuthzOpenFgaStoreName = os.Getenv("AUTHZ_FGA_STORE_NAME")
-		cfg.AuthzModelFilePath = modelFilePath
-	}
+func GetAuthzTestConfig(url string) *util.Config {
+	cfg := &util.Config{CurrentUser: "testuser"}
+
+	cfg.AuthzOpenFgaApiUrl = url
+	cfg.AuthzOpenFgaApiToken = ""
+	cfg.AuthzOpenFgaStoreName = "heureka-test"
+	cfg.AuthzModelFilePath = "./../../openfga/model/model.fga"
 
 	return cfg
 }

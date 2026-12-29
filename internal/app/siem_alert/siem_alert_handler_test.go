@@ -26,6 +26,8 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
+const enableAuthzLogs = false
+
 func TestSIEMAlertHandler(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "SIEMAlert Handler Test Suite")
@@ -80,10 +82,8 @@ var _ = Describe("When deleting a SIEMAlert", Label("app", "DeleteSIEMAlert"), f
 	)
 
 	BeforeEach(func() {
-		authEnabled := false
-		cfg := common.GetTestConfig(authEnabled)
-		enableLogs := false
-		authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+		cfg := common.GetRevokedAuthzTestConfig()
+		authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		db = mocks.NewMockDatabase(GinkgoT())
 		er = event.NewEventRegistry(db, authz)
 		hc = common.HandlerContext{DB: db, EventReg: er, Authz: authz}
@@ -205,10 +205,8 @@ var _ = Describe("When acknowledging a SIEMAlert", Label("app", "AcknowledgeSIEM
 	)
 
 	BeforeEach(func() {
-		authEnabled := false
-		cfg := common.GetTestConfig(authEnabled)
-		enableLogs := false
-		authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+		cfg := common.GetRevokedAuthzTestConfig()
+		authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		db = mocks.NewMockDatabase(GinkgoT())
 		er = event.NewEventRegistry(db, authz)
 		hc = common.HandlerContext{DB: db, EventReg: er, Authz: authz}
@@ -325,10 +323,8 @@ var _ = Describe("When updating a SIEMAlert", Label("app", "UpdateSIEMAlert"), f
 	)
 
 	BeforeEach(func() {
-		authEnabled := false
-		cfg := common.GetTestConfig(authEnabled)
-		enableLogs := false
-		authz = openfga.NewAuthorizationHandler(cfg, enableLogs)
+		cfg := common.GetRevokedAuthzTestConfig()
+		authz = openfga.NewAuthorizationHandler(cfg, enableAuthzLogs)
 		db = mocks.NewMockDatabase(GinkgoT())
 		er = event.NewEventRegistry(db, authz)
 		hc = common.HandlerContext{DB: db, EventReg: er, Authz: authz}
