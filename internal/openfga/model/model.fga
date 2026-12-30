@@ -93,3 +93,12 @@ relations
     # Relations
     define component_version: [component_version]
     define role: [role]
+
+type comment
+relations
+    # Operations
+    define can_view: can_view from issue_match
+    define can_write: can_write from issue_match
+
+    # Relations
+    define issue_match: [issue_match]
