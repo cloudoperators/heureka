@@ -29,6 +29,7 @@ const (
 	IDComponentVersion  = "componentVersionID"
 	IDComponentInstance = "componentInstanceID"
 	IDIssueMatch        = "issueMatchID"
+	IDComment           = "commentID"
 )
 
 // Types (shared across userType/objectType tuple definitions)
@@ -41,6 +42,7 @@ const (
 	TypeComponentVersion  = "component_version"
 	TypeComponentInstance = "component_instance"
 	TypeIssueMatch        = "issue_match"
+	TypeComment           = "comment"
 )
 
 // Relations (shared across relations tuple definitions)
@@ -55,6 +57,7 @@ const (
 	RelMember            = "member"
 	RelComponentInstance = "component_instance"
 	RelComponentVersion  = "component_version"
+	RelIssueMatch        = "issue_match"
 )
 
 type RelationInput struct {

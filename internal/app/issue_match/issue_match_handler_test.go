@@ -1005,3 +1005,26 @@ var _ = Describe("OnComponentInstanceCreate", Label("app", "OnComponentInstanceC
 		})
 	})
 })
+
+var _ = Describe("When handling a DeleteIssueMatchEvent with mocked authz", Label("app", "DeleteIssueMatch"), func() {
+	It("removes the issue match tuples and the tuples linking it to its comments", func() {
+		db := mocks.NewMockDatabase(GinkgoT())
+		mockAuthz := mocks.NewMockAuthorization(GinkgoT())
+
+		var issueMatchId int64 = 42
+
+		mockAuthz.On("RemoveRelationBulk", []openfga.RelationInput{
+			{
+				ObjectType: openfga.TypeIssueMatch,
+				ObjectId:   openfga.ObjectIdFromInt(issueMatchId),
+			},
+			{
+				UserType:   openfga.TypeIssueMatch,
+				UserId:     openfga.UserIdFromInt(issueMatchId),
+				ObjectType: openfga.TypeComment,
+			},
+		}).Return(nil).Once()
+
+		im.OnIssueMatchDeleteAuthz(db, &im.DeleteIssueMatchEvent{IssueMatchID: issueMatchId}, mockAuthz)
+	})
+})

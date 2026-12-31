@@ -118,6 +118,16 @@ tuples:
     relation: member
     object: support_group:team_beta
 
+  # Issue match relations
+  - user: component_instance:comp_1
+    relation: component_instance
+    object: issue_match:match_1
+
+  # Comment relations
+  - user: issue_match:match_1
+    relation: issue_match
+    object: comment:comment_1
+
 tests:
   - name: "System user access tests"
     check:
@@ -214,3 +224,35 @@ tests:
         object: "component_instance:comp_2"
         assertions:
           can_view: false
+  - name: "Comment Access Tests"
+    check:
+      - user: "user:system"
+        object: "comment:comment_1"
+        assertions:
+          can_view: true
+          can_write: true
+      - user: "user:keppel_scanner"
+        object: "comment:comment_1"
+        assertions:
+          can_view: true
+          can_write: false
+      - user: "user:k8s_asset_scanner"
+        object: "comment:comment_1"
+        assertions:
+          can_view: true
+          can_write: false
+      - user: "user:bob"
+        object: "comment:comment_1"
+        assertions:
+          can_view: true
+          can_write: false
+      - user: "user:charlie"
+        object: "comment:comment_1"
+        assertions:
+          can_view: false
+          can_write: false
+      - user: "user:system"
+        object: "comment:orphan_comment"
+        assertions:
+          can_view: false
+          can_write: false

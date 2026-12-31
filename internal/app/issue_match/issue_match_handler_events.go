@@ -351,6 +351,13 @@ func OnIssueMatchDeleteAuthz(db database.Database, e event.Event, authz openfga.
 			ObjectId:   openfga.ObjectIdFromInt(deleteEvent.IssueMatchID),
 		})
 
+		// Delete all tuples where the issue_match is the parent of a comment
+		deleteInput = append(deleteInput, openfga.RelationInput{
+			UserType:   openfga.TypeIssueMatch,
+			UserId:     openfga.UserIdFromInt(deleteEvent.IssueMatchID),
+			ObjectType: openfga.TypeComment,
+		})
+
 		// Delete all tuples where user is the issue_match
 		// deleteInput = append(deleteInput, openfga.RelationInput{
 		// 	UserType: openfga.TypeIssueMatch,

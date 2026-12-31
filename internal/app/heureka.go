@@ -285,6 +285,10 @@ func (h *HeurekaApp) SubscribeAuthzHandlers() {
 			issue_match.CreateIssueMatchEventName,
 			event.EventHandlerFunc(issue_match.OnIssueMatchCreateAuthz),
 		},
+		{
+			comment.CreateCommentEventName,
+			event.EventHandlerFunc(comment.OnCommentCreateAuthz),
+		},
 		// Delete events
 		{
 			user.DeleteUserEventName,
